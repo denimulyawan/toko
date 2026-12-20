@@ -64,7 +64,7 @@ export function PlatformHomePage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: '', slug: '', ownerName: '', ownerEmail: '' });
+  const [form, setForm] = useState({ name: '', ownerName: '', ownerEmail: '' });
 
   async function load() {
     setLoading(true);
@@ -91,12 +91,12 @@ export function PlatformHomePage() {
     try {
       const data = await api<{ tenant: PlatformTenant; ownerEmail: string; emailSent: boolean }>('/api/platform/tenants', {
         method: 'POST',
-        body: { name: form.name, slug: form.slug.trim() || undefined, ownerName: form.ownerName, ownerEmail: form.ownerEmail },
+        body: { name: form.name, ownerName: form.ownerName, ownerEmail: form.ownerEmail },
       });
       setMessage(
         `Tenant "${data.tenant.name}" dibuat.${data.emailSent ? ' Email aktivasi untuk akun pertama sudah masuk antrean pengiriman.' : ' Email aktivasi gagal dikirim; periksa konfigurasi email.'}`,
       );
-      setForm({ name: '', slug: '', ownerName: '', ownerEmail: '' });
+      setForm({ name: '', ownerName: '', ownerEmail: '' });
       await load();
     } catch (err) {
       setError(errorText(err));
@@ -126,9 +126,6 @@ export function PlatformHomePage() {
             <Field label="Nama usaha/toko">
               <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} />
             </Field>
-            <Field label="Kode internal (opsional)">
-              <input value={form.slug} onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value.toLowerCase() }))} placeholder="otomatis bila kosong" />
-            </Field>
             <Field label="Nama akun pertama">
               <input value={form.ownerName} onChange={(e) => setForm((f) => ({ ...f, ownerName: e.target.value }))} required minLength={2} />
             </Field>
@@ -146,13 +143,12 @@ export function PlatformHomePage() {
       ) : (
         <table>
           <thead>
-            <tr><th>Nama</th><th>Kode</th><th>Status</th><th>Jumlah akun</th><th>Dibuat</th><th>Aksi</th></tr>
+            <tr><th>Nama</th><th>Status</th><th>Jumlah akun</th><th>Dibuat</th><th>Aksi</th></tr>
           </thead>
           <tbody>
             {tenants.map((tenant) => (
               <tr key={tenant.id}>
                 <td>{tenant.name}</td>
-                <td>{tenant.slug}</td>
                 <td>{statusLabel(tenant.status)}</td>
                 <td>{tenant.accountCount ?? '-'}</td>
                 <td>{new Date(tenant.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</td>
@@ -212,8 +208,8 @@ export function PlatformTenantPage() {
 
   async function deleteTenant() {
     if (!tenant) return;
-    const typed = window.prompt(`Penghapusan permanen. Ketik "${tenant.slug}" untuk menghapus tenant beserta seluruh datanya. Tidak ada pemulihan.`);
-    if (typed !== tenant.slug) return;
+    const typed = window.prompt(`Penghapusan permanen. Ketik "${tenant.name}" untuk menghapus tenant beserta seluruh datanya. Tidak ada pemulihan.`);
+    if (typed !== tenant.name) return;
     setBusy(true);
     setError(null);
     try {
@@ -235,7 +231,6 @@ export function PlatformTenantPage() {
       <ErrorBox>{error}</ErrorBox>
       <table>
         <tbody>
-          <tr><th>Kode internal</th><td>{tenant.slug}</td></tr>
           <tr><th>Status</th><td>{statusLabel(tenant.status)}</td></tr>
           <tr><th>Database</th><td>{tenant.dbSlot}</td></tr>
           <tr><th>Dibuat</th><td>{new Date(tenant.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</td></tr>
