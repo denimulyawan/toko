@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import type { AppEnv, TenantRow } from '../types';
+import type { AppEnv, StoreRow, TenantRow } from '../types';
 import { TENANT_SLOTS } from '../types';
 import { requirePlatformAuth, requirePlatformPermission } from '../lib/auth';
 import { writePlatformAudit } from '../lib/audit';
@@ -239,6 +239,41 @@ platformRoutes.delete('/tenants/:id', requirePlatformPermission('platform.tenant
     detail: { slug: tenant.slug, name: tenant.name },
   });
   return ok(c, { deleted: true });
+});
+
+platformRoutes.get('/tenants/:id/context', async (c) => {
+  const access = c.get('platformAccess');
+  const canEdit = access.isCreator || access.permissions.has('platform.tenant_data.edit');
+  const canView = canEdit || access.permissions.has('platform.tenant_data.view');
+  if (!canView) throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki izin masuk ke data tenant.');
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', c.req.param('id'));
+  if (!tenant) throw new AppError(404, 'TENANT_NOT_FOUND', 'Tenant tidak ditemukan.');
+  const stores = await all<StoreRow>(c.env[tenant.db_slot], 'SELECT * FROM stores ORDER BY is_active DESC, name, id');
+  const permissions = canEdit
+    ? [...TENANT_PERMISSION_CODES]
+    : TENANT_PERMISSION_CODES.filter((code) => code.endsWith('.view'));
+  return ok(c, {
+    area: 'tenant',
+    platformMode: true,
+    tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
+    user: {
+      id: access.user.id,
+      email: access.user.email,
+      name: access.user.name,
+      profileId: 'platform-mode',
+      profileName: canEdit ? 'Mode Platform (Ubah)' : 'Mode Platform (Lihat)',
+      permissions,
+      storeIds: 'all',
+    },
+    stores: stores.map((store) => ({
+      id: store.id,
+      code: store.code,
+      name: store.name,
+      address: store.address,
+      phone: store.phone,
+      isActive: store.is_active === 1,
+    })),
+  });
 });
 
 // Pengelolaan akun/profil platform, mode platform ke data tenant, dan ringkasan dashboard

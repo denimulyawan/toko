@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { PLATFORM_PERMISSION_CODES } from '../../shared/permissions';
+import { PLATFORM_PERMISSION_CODES, TENANT_PERMISSION_CODES } from '../../shared/permissions';
 import type {
   AppEnv,
   Env,
@@ -184,16 +184,54 @@ export async function loadTenantAccess(db: D1Database, tenant: TenantRow, user: 
 
 export async function getTenantAccess(c: Context<AppEnv>): Promise<TenantAccess | null> {
   const session = await getAuthSession(c);
-  if (!session || session.account_type !== 'tenant' || !session.tenant_id) return null;
-  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', session.tenant_id);
-  if (!tenant) return null;
-  if (tenant.status !== 'active') {
-    throw new AppError(403, 'TENANT_UNAVAILABLE', 'Toko ini sedang tidak aktif. Hubungi pemilik aplikasi.');
+  if (session?.account_type === 'tenant' && session.tenant_id) {
+    const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', session.tenant_id);
+    if (!tenant) return null;
+    if (tenant.status !== 'active') {
+      throw new AppError(403, 'TENANT_UNAVAILABLE', 'Toko ini sedang tidak aktif. Hubungi pemilik aplikasi.');
+    }
+    const db = c.env[tenant.db_slot];
+    const user = await one<TenantUserRow>(db, 'SELECT * FROM users WHERE id = ?', session.user_id);
+    if (!user || user.is_active !== 1 || !user.activated_at) return null;
+    return loadTenantAccess(db, tenant, user);
   }
+  if (session?.account_type !== 'platform') return null;
+  const requestedTenantId = c.req.header('X-Tenant-Id');
+  if (!requestedTenantId) return null;
+  const platform = await getPlatformAccess(c);
+  if (!platform) return null;
+  const canEdit = platform.isCreator || platform.permissions.has('platform.tenant_data.edit');
+  const canView = canEdit || platform.permissions.has('platform.tenant_data.view');
+  if (!canView) return null;
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', requestedTenantId);
+  if (!tenant) return null;
   const db = c.env[tenant.db_slot];
-  const user = await one<TenantUserRow>(db, 'SELECT * FROM users WHERE id = ?', session.user_id);
-  if (!user || user.is_active !== 1 || !user.activated_at) return null;
-  return loadTenantAccess(db, tenant, user);
+  const now = nowIso();
+  const permissions = canEdit
+    ? new Set<string>(TENANT_PERMISSION_CODES)
+    : new Set<string>(TENANT_PERMISSION_CODES.filter((code) => code.endsWith('.view')));
+  const profile: TenantProfileRow = {
+    id: 'platform-mode',
+    name: canEdit ? 'Mode Platform (Ubah)' : 'Mode Platform (Lihat)',
+    permissions_json: JSON.stringify([...permissions]),
+    all_stores: 1,
+    created_at: now,
+    updated_at: now,
+  };
+  const user: TenantUserRow = {
+    id: platform.user.id,
+    email: platform.user.email,
+    name: platform.user.name,
+    password_hash: null,
+    profile_id: profile.id,
+    is_active: 1,
+    activated_at: now,
+    failed_attempts: 0,
+    locked_until: null,
+    created_at: now,
+    updated_at: now,
+  };
+  return { tenant, db, user, profile, permissions, storeIds: 'all', platformMode: true };
 }
 
 export const requireTenantAuth: MiddlewareHandler<AppEnv> = async (c, next) => {

@@ -113,6 +113,7 @@ export interface TenantAccess {
   profile: TenantProfileRow;
   permissions: Set<string>;
   storeIds: 'all' | Set<string>;
+  platformMode?: boolean;
 }
 
 export type AppEnv = {

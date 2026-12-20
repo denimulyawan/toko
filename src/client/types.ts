@@ -20,6 +20,7 @@ export type SessionStore = {
 
 export type SessionTenant = {
   area: 'tenant';
+  platformMode?: boolean;
   tenant: { id: string; slug: string; name: string };
   user: {
     id: string;

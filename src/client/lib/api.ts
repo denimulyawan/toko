@@ -20,9 +20,17 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+let apiTenantContext: string | null = null;
+
+/** Dipakai hanya oleh frontend saat akun platform membuka data tenant dalam mode platform. */
+export function setApiTenantContext(tenantId: string | null): void {
+  apiTenantContext = tenantId;
+}
+
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (apiTenantContext) headers['X-Tenant-Id'] = apiTenantContext;
   let response: Response;
   try {
     response = await fetch(path, {

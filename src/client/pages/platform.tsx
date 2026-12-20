@@ -177,6 +177,7 @@ export function PlatformTenantPage() {
   const canView = session.user.isCreator || can(session.user.permissions, 'platform.tenants.view');
   const canManage = session.user.isCreator || can(session.user.permissions, 'platform.tenants.manage');
   const canDelete = session.user.isCreator || can(session.user.permissions, 'platform.tenants.delete');
+  const canEnter = session.user.isCreator || can(session.user.permissions, 'platform.tenant_data.view') || can(session.user.permissions, 'platform.tenant_data.edit');
 
   async function load() {
     setLoading(true);
@@ -240,6 +241,11 @@ export function PlatformTenantPage() {
           <tr><th>Dibuat</th><td>{new Date(tenant.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</td></tr>
         </tbody>
       </table>
+      {canEnter && (
+        <p>
+          <Link to={`/platform/tenants/${tenant.id}/workspace`}>Masuk ke Data Tenant (Mode Platform)</Link>
+        </p>
+      )}
       {canManage && (
         <p>
           <button type="button" onClick={toggleStatus} disabled={busy}>

@@ -1,21 +1,38 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import type { Session, SessionStore, SessionTenant, TenantAccount, TenantProfile } from '../types';
 import { can } from '../types';
 import { TENANT_PERMISSIONS, type PermissionDefinition } from '../../shared/permissions';
-import { api, errorText, isUnauthorized } from '../lib/api';
+import { api, errorText, isUnauthorized, setApiTenantContext } from '../lib/api';
 import { ErrorBox, Field, Loading, PageTitle } from '../components';
 
-type TenantContext = { session: SessionTenant; reloadSession: () => Promise<void> };
+type TenantContext = {
+  session: SessionTenant;
+  reloadSession: () => Promise<void>;
+  basePath: string;
+  platformMode: boolean;
+};
 function useTenantCtx() { return useOutletContext<TenantContext>(); }
 
-export function TenantLayout() {
+export function TenantLayout({ mode = 'tenant' }: { mode?: 'tenant' | 'platform' }) {
   const navigate = useNavigate();
+  const { tenantId } = useParams();
+  const platformMode = mode === 'platform';
+  const basePath = platformMode ? `/platform/tenants/${tenantId}/workspace` : '/app';
   const [session, setSession] = useState<SessionTenant | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function reloadSession() {
     try {
+      if (platformMode) {
+        if (!tenantId) throw new Error('Tenant tidak ditemukan.');
+        setApiTenantContext(tenantId);
+        const data = await api<SessionTenant>(`/api/platform/tenants/${tenantId}/context`);
+        setSession(data);
+        setError(null);
+        return;
+      }
+      setApiTenantContext(null);
       const data = await api<Session>('/api/auth/me');
       if (data.area !== 'tenant') {
         navigate(data.area === 'platform' ? '/platform' : '/', { replace: true });
@@ -24,14 +41,23 @@ export function TenantLayout() {
       setSession(data);
       setError(null);
     } catch (err) {
-      if (isUnauthorized(err)) navigate('/', { replace: true });
+      if (isUnauthorized(err)) navigate(platformMode ? `/platform/tenants/${tenantId ?? ''}` : '/', { replace: true });
       else setError(errorText(err));
     }
   }
 
-  useEffect(() => { void reloadSession(); }, []);
+  useEffect(() => {
+    setApiTenantContext(platformMode ? tenantId ?? null : null);
+    void reloadSession();
+    return () => setApiTenantContext(null);
+  }, [mode, tenantId]);
 
   async function logout() {
+    if (platformMode) {
+      setApiTenantContext(null);
+      navigate(`/platform/tenants/${tenantId}`);
+      return;
+    }
     try { await api('/api/auth/logout', { method: 'POST' }); } finally { navigate('/'); }
   }
 
@@ -43,28 +69,30 @@ export function TenantLayout() {
   const canProfiles = can(p, 'tenant.profiles.view');
   return (
     <main>
+      {platformMode && <div className="info">Mode Platform — Anda mengakses data tenant ini sebagai {session.user.profileName}. Tindakan yang mengubah data tercatat.</div>}
       <p>
         <strong>{session.tenant.name}</strong> — {session.user.name} ({session.user.profileName}){' '}
-        <button type="button" onClick={logout}>Keluar</button>
+        <button type="button" onClick={logout}>{platformMode ? 'Kembali ke Area Platform' : 'Keluar'}</button>
       </p>
       <nav>
-        <NavLink to="/app" end>Manajemen</NavLink>
-        {canStores && <NavLink to="/app/stores">Toko</NavLink>}
-        {canProfiles && <NavLink to="/app/profiles">Profil Izin</NavLink>}
-        {canAccounts && <NavLink to="/app/accounts">Akun</NavLink>}
+        <NavLink to={basePath} end>Manajemen</NavLink>
+        {canStores && <NavLink to={`${basePath}/stores`}>Toko</NavLink>}
+        {canProfiles && <NavLink to={`${basePath}/profiles`}>Profil Izin</NavLink>}
+        {canAccounts && <NavLink to={`${basePath}/accounts`}>Akun</NavLink>}
       </nav>
-      <Outlet context={{ session, reloadSession } satisfies TenantContext} />
+      <Outlet context={{ session, reloadSession, basePath, platformMode } satisfies TenantContext} />
     </main>
   );
 }
 
 export function TenantHomePage() {
-  const { session } = useTenantCtx();
+  const { session, basePath, platformMode } = useTenantCtx();
   const p = session.user.permissions;
   const activeStores = session.stores.filter((s) => s.isActive);
   return (
     <>
       <PageTitle>Ruang Manajemen Tenant</PageTitle>
+      {platformMode && <div className="info">Anda membuka tenant ini dari akun platform. Perubahan data mengikuti izin platform Anda dan tercatat di audit.</div>}
       <p>
         Selamat datang, {session.user.name}. Profil Anda: <strong>{session.user.profileName}</strong>.
         {session.user.storeIds !== 'all' && ' Akses toko Anda dibatasi oleh profil.'}
@@ -89,7 +117,7 @@ export function TenantHomePage() {
                 <td>{store.isActive ? 'Aktif' : 'Nonaktif'}</td>
                 <td>
                   {store.isActive
-                    ? <Link to={`/app/stores/${store.id}`}>Masuk Toko</Link>
+                    ? <Link to={`${basePath}/stores/${store.id}`}>Masuk Toko</Link>
                     : <span className="muted">Toko nonaktif</span>}
                 </td>
               </tr>
@@ -99,9 +127,9 @@ export function TenantHomePage() {
       )}
       <h2>Menu Manajemen</h2>
       <ul>
-        {can(p, 'tenant.stores.view') || can(p, 'tenant.stores.create') ? <li><Link to="/app/stores">Kelola Toko</Link></li> : null}
-        {can(p, 'tenant.profiles.view') ? <li><Link to="/app/profiles">Profil Hak Akses</Link></li> : null}
-        {can(p, 'tenant.accounts.view') ? <li><Link to="/app/accounts">Akun Tenant</Link></li> : null}
+        {can(p, 'tenant.stores.view') || can(p, 'tenant.stores.create') ? <li><Link to={`${basePath}/stores`}>Kelola Toko</Link></li> : null}
+        {can(p, 'tenant.profiles.view') ? <li><Link to={`${basePath}/profiles`}>Profil Hak Akses</Link></li> : null}
+        {can(p, 'tenant.accounts.view') ? <li><Link to={`${basePath}/accounts`}>Akun Tenant</Link></li> : null}
       </ul>
       <p className="muted">
         Modul katalog, stok, kasir, pembelian, dan laporan sedang dibangun bertahap di atas fondasi ini.
@@ -112,14 +140,14 @@ export function TenantHomePage() {
 }
 
 export function TenantStoreWorkspacePage() {
-  const { session } = useTenantCtx();
+  const { session, basePath } = useTenantCtx();
   const { storeId } = useParams();
   const store = session.stores.find((item) => item.id === storeId);
   if (!store) return <ErrorBox>Toko tidak ditemukan atau tidak termasuk akses profil Anda.</ErrorBox>;
   return (
     <>
       <PageTitle>{store.name}</PageTitle>
-      <p><Link to="/app">← Kembali ke Ruang Manajemen Tenant</Link></p>
+      <p><Link to={basePath}>← Kembali ke Ruang Manajemen Tenant</Link></p>
       <div className="info">Ruang Toko — {store.code}. Modul operasional toko (katalog, stok, kasir, pembelian, laporan) ditambahkan pada tahap implementasi berikutnya.</div>
     </>
   );
@@ -131,7 +159,7 @@ type StoreForm = { code: string; name: string; address: string; phone: string };
 const emptyStoreForm: StoreForm = { code: '', name: '', address: '', phone: '' };
 
 export function StoresPage() {
-  const { session, reloadSession } = useTenantCtx();
+  const { session, reloadSession, basePath } = useTenantCtx();
   const p = session.user.permissions;
   const [stores, setStores] = useState<SessionStore[]>([]);
   const [form, setForm] = useState<StoreForm>(emptyStoreForm);
@@ -206,7 +234,7 @@ export function StoresPage() {
   return (
     <>
       <PageTitle>Kelola Toko</PageTitle>
-      <p><Link to="/app">← Ruang Manajemen Tenant</Link></p>
+      <p><Link to={basePath}>← Ruang Manajemen Tenant</Link></p>
       <ErrorBox>{error}</ErrorBox>
       {message && <div className="success">{message}</div>}
       {(canCreate || editingId) && (
@@ -264,7 +292,7 @@ type ProfileForm = { name: string; permissionCodes: string[]; allStores: boolean
 const emptyProfileForm: ProfileForm = { name: '', permissionCodes: [], allStores: true, storeIds: [] };
 
 export function ProfilesPage() {
-  const { session } = useTenantCtx();
+  const { session, basePath } = useTenantCtx();
   const p = session.user.permissions;
   const [profiles, setProfiles] = useState<TenantProfile[]>([]);
   const [form, setForm] = useState<ProfileForm>(emptyProfileForm);
@@ -324,7 +352,7 @@ export function ProfilesPage() {
   return (
     <>
       <PageTitle>Profil Hak Akses</PageTitle>
-      <p><Link to="/app">← Ruang Manajemen Tenant</Link></p>
+      <p><Link to={basePath}>← Ruang Manajemen Tenant</Link></p>
       <ErrorBox>{error}</ErrorBox>
       {message && <div className="success">{message}</div>}
       {canManage && (
@@ -388,7 +416,7 @@ export function ProfilesPage() {
 // ---------------------------------------------------------------- Accounts
 
 export function AccountsPage() {
-  const { session } = useTenantCtx();
+  const { session, basePath } = useTenantCtx();
   const p = session.user.permissions;
   const [accounts, setAccounts] = useState<TenantAccount[]>([]);
   const [profiles, setProfiles] = useState<TenantProfile[]>([]);
@@ -459,7 +487,7 @@ export function AccountsPage() {
   return (
     <>
       <PageTitle>Akun Tenant</PageTitle>
-      <p><Link to="/app">← Ruang Manajemen Tenant</Link></p>
+      <p><Link to={basePath}>← Ruang Manajemen Tenant</Link></p>
       <ErrorBox>{error}</ErrorBox>
       {message && <div className="success">{message}</div>}
       {canCreate && (

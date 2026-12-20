@@ -100,7 +100,7 @@ tenantRoutes.post('/stores', requireTenantPermission('tenant.stores.create'), as
         )
         .bind(id, code, body.name, body.address ?? null, body.phone ?? null, now, now),
       auditStatement(access.db, {
-        actorType: 'user',
+        actorType: access.platformMode ? 'platform' : 'user',
         actorId: access.user.id,
         actorName: access.user.name,
         action: 'store.created',
@@ -140,7 +140,7 @@ tenantRoutes.patch('/stores/:id', requireTenantPermission('tenant.stores.manage'
         .prepare('UPDATE stores SET code = ?, name = ?, address = ?, phone = ?, is_active = ?, updated_at = ? WHERE id = ?')
         .bind(next.code, next.name, next.address, next.phone, next.isActive, nowIso(), store.id),
       auditStatement(access.db, {
-        actorType: 'user',
+        actorType: access.platformMode ? 'platform' : 'user',
         actorId: access.user.id,
         actorName: access.user.name,
         action: 'store.updated',
@@ -166,7 +166,7 @@ tenantRoutes.delete('/stores/:id', requireTenantPermission('tenant.stores.delete
   await access.db.batch([
     access.db.prepare('DELETE FROM stores WHERE id = ?').bind(store.id),
     auditStatement(access.db, {
-      actorType: 'user',
+      actorType: access.platformMode ? 'platform' : 'user',
       actorId: access.user.id,
       actorName: access.user.name,
       action: 'store.deleted',
@@ -241,7 +241,7 @@ tenantRoutes.post('/profiles', requireTenantPermission('tenant.profiles.manage')
         .bind(id, body.name, JSON.stringify(permissions), body.allStores ? 1 : 0, now, now),
       ...storeIds.map((storeId) => access.db.prepare('INSERT INTO profile_stores (profile_id, store_id) VALUES (?, ?)').bind(id, storeId)),
       auditStatement(access.db, {
-        actorType: 'user',
+        actorType: access.platformMode ? 'platform' : 'user',
         actorId: access.user.id,
         actorName: access.user.name,
         action: 'profile.created',
@@ -287,7 +287,7 @@ tenantRoutes.patch('/profiles/:id', requireTenantPermission('tenant.profiles.man
       access.db.prepare('DELETE FROM profile_stores WHERE profile_id = ?').bind(profileId),
       ...storeIds.map((storeId) => access.db.prepare('INSERT INTO profile_stores (profile_id, store_id) VALUES (?, ?)').bind(profileId, storeId)),
       auditStatement(access.db, {
-        actorType: 'user',
+        actorType: access.platformMode ? 'platform' : 'user',
         actorId: access.user.id,
         actorName: access.user.name,
         action: 'profile.updated',
@@ -318,7 +318,7 @@ tenantRoutes.delete('/profiles/:id', requireTenantPermission('tenant.profiles.ma
     access.db.prepare('DELETE FROM profile_stores WHERE profile_id = ?').bind(profileId),
     access.db.prepare('DELETE FROM profiles WHERE id = ?').bind(profileId),
     auditStatement(access.db, {
-      actorType: 'user',
+      actorType: access.platformMode ? 'platform' : 'user',
       actorId: access.user.id,
       actorName: access.user.name,
       action: 'profile.deleted',
@@ -408,7 +408,7 @@ tenantRoutes.post('/accounts', requireTenantPermission('tenant.accounts.create')
         )
         .bind(id, email, body.name, profile.profile.id, now, now),
       auditStatement(access.db, {
-        actorType: 'user',
+        actorType: access.platformMode ? 'platform' : 'user',
         actorId: access.user.id,
         actorName: access.user.name,
         action: 'account.created',
@@ -480,7 +480,7 @@ tenantRoutes.patch('/accounts/:id', requireTenantPermission('tenant.accounts.upd
       userId,
     ),
     auditStatement(access.db, {
-      actorType: 'user',
+      actorType: access.platformMode ? 'platform' : 'user',
       actorId: access.user.id,
       actorName: access.user.name,
       action: 'account.updated',
@@ -524,7 +524,7 @@ tenantRoutes.delete('/accounts/:id', requireTenantPermission('tenant.accounts.de
   await access.db.batch([
     access.db.prepare('DELETE FROM users WHERE id = ?').bind(userId),
     auditStatement(access.db, {
-      actorType: 'user',
+      actorType: access.platformMode ? 'platform' : 'user',
       actorId: access.user.id,
       actorName: access.user.name,
       action: 'account.deleted',

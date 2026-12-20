@@ -29,6 +29,13 @@ export default function App() {
       <Route path="/platform" element={<PlatformLayout />}>
         <Route index element={<PlatformHomePage />} />
         <Route path="tenants/:id" element={<PlatformTenantPage />} />
+        <Route path="tenants/:tenantId/workspace" element={<TenantLayout mode="platform" />}>
+          <Route index element={<TenantHomePage />} />
+          <Route path="stores" element={<StoresPage />} />
+          <Route path="stores/:storeId" element={<TenantStoreWorkspacePage />} />
+          <Route path="profiles" element={<ProfilesPage />} />
+          <Route path="accounts" element={<AccountsPage />} />
+        </Route>
       </Route>
       <Route path="/app" element={<TenantLayout />}>
         <Route index element={<TenantHomePage />} />
