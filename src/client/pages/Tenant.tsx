@@ -70,6 +70,7 @@ export function TenantLayout({ mode = 'tenant' }: { mode?: 'tenant' | 'platform'
   const canSuppliers = can(p, 'tenant.suppliers.view');
   const canAccounts = can(p, 'tenant.accounts.view');
   const canProfiles = can(p, 'tenant.profiles.view');
+  const canPeriods = can(p, 'tenant.periods.manage');
   return (
     <main>
       {platformMode && <div className="info">Mode Platform — Anda mengakses data tenant ini sebagai {session.user.profileName}. Tindakan yang mengubah data tercatat.</div>}
@@ -85,6 +86,7 @@ export function TenantLayout({ mode = 'tenant' }: { mode?: 'tenant' | 'platform'
         {canSuppliers && <NavLink to={`${basePath}/suppliers`}>Pemasok</NavLink>}
         {canProfiles && <NavLink to={`${basePath}/profiles`}>Profil Izin</NavLink>}
         {canAccounts && <NavLink to={`${basePath}/accounts`}>Akun</NavLink>}
+        {canPeriods && <NavLink to={`${basePath}/periods`}>Kunci Periode</NavLink>}
       </nav>
       <Outlet context={{ session, reloadSession, basePath, platformMode } satisfies TenantContext} />
     </main>
@@ -139,6 +141,7 @@ export function TenantHomePage() {
         {can(p, 'tenant.suppliers.view') ? <li><Link to={`${basePath}/suppliers`}>Pemasok</Link></li> : null}
         {can(p, 'tenant.profiles.view') ? <li><Link to={`${basePath}/profiles`}>Profil Hak Akses</Link></li> : null}
         {can(p, 'tenant.accounts.view') ? <li><Link to={`${basePath}/accounts`}>Akun Tenant</Link></li> : null}
+        {can(p, 'tenant.periods.manage') ? <li><Link to={`${basePath}/periods`}>Kunci Periode</Link></li> : null}
       </ul>
       <p className="muted">
         Gunakan menu di atas untuk mengelola toko, katalog, pelanggan, pemasok, profil izin, dan akun. Modul stok, kasir, pembelian, dan laporan toko akan tersedia di Ruang Toko.

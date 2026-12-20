@@ -7,6 +7,7 @@ import { cashMovementStatement, getOpenShift, getOrCreateDefaultAccount } from '
 import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
+import { assertPeriodOpen } from '../lib/periods';
 import {
   MAX_PRICE,
   MAX_QTY_MILLI,
@@ -258,6 +259,7 @@ purchasesRoutes.post('/stores/:storeId/purchases', async (c) => {
   requirePermission(access, 'store.purchases.manage');
   const store = await requireStoreAccess(access, c.req.param('storeId'));
   const body = await readJson(c, purchaseCreateSchema);
+  await assertPeriodOpen(access.db, body.purchaseDate);
   if (body.dueDate < body.purchaseDate) throw new AppError(400, 'DUE_DATE_INVALID', 'Tanggal jatuh tempo tidak boleh sebelum tanggal pembelian.');
   const existing = await one<{ id: string; store_id: string; created_by: string }>(access.db, 'SELECT id, store_id, created_by FROM purchases WHERE idempotency_key = ?', body.idempotencyKey);
   if (existing) {

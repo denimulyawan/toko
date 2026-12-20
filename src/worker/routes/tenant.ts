@@ -23,9 +23,11 @@ import {
 } from '../lib/tenant';
 import { isPermissionSubset, isTenantPermission, unknownPermissions } from '../../shared/permissions';
 import { normalizeEmail } from '../../shared/domain';
+import { assertPeriodOpen } from '../lib/periods';
 import { catalogRoutes } from './catalog';
 import { cashRoutes } from './cash';
 import { deliveriesRoutes } from './deliveries';
+import { periodsRoutes } from './periods';
 import { purchasesRoutes } from './purchases';
 import { purchaseReturnsRoutes } from './purchase-returns';
 import { reportsRoutes } from './reports';
@@ -70,6 +72,13 @@ async function serializeProfile(db: D1Database, profile: TenantProfileRow, accou
 
 export const tenantRoutes = new Hono<AppEnv>();
 tenantRoutes.use('*', requireTenantAuth);
+tenantRoutes.use('/stores/:storeId/*', async (c, next) => {
+  if (['POST', 'PATCH', 'DELETE'].includes(c.req.method)) {
+    const access = c.get('tenantAccess');
+    if (access) await assertPeriodOpen(access.db);
+  }
+  await next();
+});
 
 // ---------------------------------------------------------------- Stores
 
@@ -557,5 +566,6 @@ tenantRoutes.route('/', reportsRoutes);
 tenantRoutes.route('/', cashRoutes);
 tenantRoutes.route('/', transfersRoutes);
 tenantRoutes.route('/', deliveriesRoutes);
+tenantRoutes.route('/', periodsRoutes);
 
 // Modul operasional toko ditambahkan pada tahap implementasi berikutnya.

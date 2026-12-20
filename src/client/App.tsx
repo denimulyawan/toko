@@ -16,6 +16,7 @@ import { ReportsPage } from './pages/Reports';
 import { CashPage } from './pages/Cash';
 import { TransfersPage } from './pages/Transfers';
 import { DeliveriesPage } from './pages/Deliveries';
+import { PeriodsPage } from './pages/Periods';
 
 function NotFoundPage() {
   return (
@@ -66,6 +67,7 @@ export default function App() {
           <Route path="products" element={<ProductsPage />} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="suppliers" element={<SuppliersPage />} />
+          <Route path="periods" element={<PeriodsPage />} />
         </Route>
       </Route>
       <Route path="/app" element={<TenantLayout />}>
@@ -89,6 +91,7 @@ export default function App() {
         <Route path="products" element={<ProductsPage />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="suppliers" element={<SuppliersPage />} />
+        <Route path="periods" element={<PeriodsPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

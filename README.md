@@ -21,6 +21,7 @@ Status: implementasi bertahap di branch `feat/final-v1`. `main` masih menyimpan 
 - Kas & shift kasir: akun Kas Toko/Bank Toko otomatis, buka/tutup shift dengan kas fisik dan selisih beralasan, kas masuk/keluar manual, mutasi kas, serta integrasi penjualan tunai, pembayaran tunai/non-tunai, pembayaran utang, retur tunai, dan void.
 - Transfer stok antar-toko: kirim mengurangi stok asal dan tercatat dalam perjalanan; penerimaan menambah stok tujuan sesuai jumlah fisik, harga pokok terbawa, selisih wajib beralasan.
 - Pengiriman dari nota penjualan: penerima, alamat, telepon, pengemudi, kendaraan, catatan; status Disiapkan → Dalam perjalanan → Diterima sebagian → Diterima, atau Dibatalkan beralasan. Pengiriman bertahap tidak mengubah stok lagi dan tidak boleh melebihi sisa barang yang dapat dikirim.
+- Kunci periode tenant (YYYY-MM): tutup bulan untuk menolak transaksi operasional baru pada bulan itu; buka kembali wajib beralasan dan tercatat di audit.
 - Tampilan sengaja minimal (teks, kolom, tombol, tabel hitam-putih).
 
 ## Rancangan
@@ -57,6 +58,6 @@ Skrip fondasi dan E2E membuat tenant baru, jadi jalankan pada database kosong—
 ## Berikutnya
 
 1. Google OAuth (menunggu alamat deploy untuk callback), email produksi, deploy Cloudflare Free.
-2. Kunci periode, impor/ekspor, dan fitur lanjutan lain di dokumen final. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
+2. Impor/ekspor, Google OAuth, email produksi, deploy Cloudflare, dan fitur lanjutan lain di dokumen final. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
 
 Domain milik pemilik aplikasi tidak dicatat di repository. Petunjuk record DNS dan URL callback Google diberikan saat deploy.
