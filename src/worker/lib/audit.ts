@@ -8,14 +8,15 @@ export type AuditEntry = {
   action: string;
   entityType?: string | null;
   entityId?: string | null;
+  storeId?: string | null;
   detail?: unknown;
 };
 
 export function auditStatement(db: D1Database, entry: AuditEntry): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, detail, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, store_id, detail, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       uuid(),
@@ -25,6 +26,7 @@ export function auditStatement(db: D1Database, entry: AuditEntry): D1PreparedSta
       entry.action,
       entry.entityType ?? null,
       entry.entityId ?? null,
+      entry.storeId ?? null,
       entry.detail === undefined ? null : JSON.stringify(entry.detail),
       nowIso(),
     );
@@ -33,8 +35,8 @@ export function auditStatement(db: D1Database, entry: AuditEntry): D1PreparedSta
 export async function writeAudit(db: D1Database, entry: AuditEntry): Promise<void> {
   await run(
     db,
-    `INSERT INTO audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, detail, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, store_id, detail, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     uuid(),
     entry.actorType,
     entry.actorId,
@@ -42,6 +44,7 @@ export async function writeAudit(db: D1Database, entry: AuditEntry): Promise<voi
     entry.action,
     entry.entityType ?? null,
     entry.entityId ?? null,
+    entry.storeId ?? null,
     entry.detail === undefined ? null : JSON.stringify(entry.detail),
     nowIso(),
   );

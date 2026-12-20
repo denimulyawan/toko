@@ -222,9 +222,29 @@ platformRoutes.delete('/tenants/:id', requirePlatformPermission('platform.tenant
   await run(c.env.PLATFORM_DB, "DELETE FROM auth_tokens WHERE account_type = 'tenant' AND tenant_id = ?", tenantId);
   await run(c.env.PLATFORM_DB, 'DELETE FROM oauth_identities WHERE tenant_id = ?', tenantId);
 
-  // Daftar tabel operasional akan ditambah saat modul masing-masing dibuat.
+  // Urutan penting karena foreign key. Tambahkan tabel operasional baru di sini saat dibuat.
   const statements: D1PreparedStatement[] = [];
-  for (const table of ['profile_stores', 'users', 'profiles', 'stores', 'audit_logs']) {
+  for (const table of [
+    'payment_allocations',
+    'customer_payments',
+    'sale_items',
+    'sales',
+    'stock_movements',
+    'store_stocks',
+    'document_counters',
+    'store_product_prices',
+    'customer_product_prices',
+    'product_prices',
+    'product_units',
+    'products',
+    'customers',
+    'suppliers',
+    'profile_stores',
+    'users',
+    'profiles',
+    'stores',
+    'audit_logs',
+  ]) {
     statements.push(tenantDb.prepare(`DELETE FROM ${table}`));
   }
   await tenantDb.batch(statements);
