@@ -1,0 +1,76 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "toko",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "PLATFORM_DB",
+      "database_name": "toko-platform",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations/platform"
+    },
+    {
+      "binding": "TENANT_01",
+      "database_name": "toko-tenant-01",
+      "database_id": "00000000-0000-0000-0000-000000000002",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_02",
+      "database_name": "toko-tenant-02",
+      "database_id": "00000000-0000-0000-0000-000000000003",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_03",
+      "database_name": "toko-tenant-03",
+      "database_id": "00000000-0000-0000-0000-000000000004",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_04",
+      "database_name": "toko-tenant-04",
+      "database_id": "00000000-0000-0000-0000-000000000005",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_05",
+      "database_name": "toko-tenant-05",
+      "database_id": "00000000-0000-0000-0000-000000000006",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_06",
+      "database_name": "toko-tenant-06",
+      "database_id": "00000000-0000-0000-0000-000000000007",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_07",
+      "database_name": "toko-tenant-07",
+      "database_id": "00000000-0000-0000-0000-000000000008",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_08",
+      "database_name": "toko-tenant-08",
+      "database_id": "00000000-0000-0000-0000-000000000009",
+      "migrations_dir": "migrations/tenant"
+    },
+    {
+      "binding": "TENANT_09",
+      "database_name": "toko-tenant-09",
+      "database_id": "00000000-0000-0000-0000-000000000010",
+      "migrations_dir": "migrations/tenant"
+    }
+  ]
+}

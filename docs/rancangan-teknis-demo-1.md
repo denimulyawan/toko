@@ -3,6 +3,8 @@
 Status: **disetujui sebagai acuan implementasi demo pertama**
 Tanggal: 20 Desember 2026
 
+Catatan arah tampilan (20 Desember 2026): pemilik aplikasi meminta antarmuka demo pertama dibuat **seminimal mungkin**—cukup teks, kolom isian, tombol, dan tabel hitam-putih. Fokus tahap ini adalah fungsi yang benar. Perapian tampilan dikerjakan setelah fungsi berjalan.
+
 ## 1. Tujuan demo pertama
 
 Membuktikan alur inti toko bangunan berjalan dengan data yang benar dan terisolasi antar-toko:
@@ -31,7 +33,7 @@ Demo pertama memakai data fiktif. Jangan memakai data toko nyata sebelum paket b
 | Backend | Hono di Cloudflare Workers | Ringan, cocok dengan batas CPU paket gratis |
 | Validasi | Zod | Validasi masukan di server, dipakai juga oleh pengujian |
 | Database | Cloudflare D1 (SQLite) | Sesuai keputusan hosting; satu database per toko |
-| Akses data | Drizzle ORM + migrasi SQL | Tipe aman; aturan penting seperti trigger dan CHECK tetap ditulis di migrasi SQL |
+| Akses data | SQL D1 langsung dengan helper bertipe + migrasi SQL | Paling ringan untuk Workers Free; aturan penting seperti trigger, CHECK, dan transaksi batch ditulis eksplisit di SQL |
 | Autentikasi | Sesi berbasis cookie HttpOnly, server-side | Tidak bergantung pada layanan pihak ketiga berbayar |
 | Pengujian | Vitest; pengujian alur API dan isolasi tenant | Perhitungan uang, stok, hak akses, dan isolasi wajib teruji |
 | Deployment | Wrangler, satu Worker untuk API + aset SPA | Tidak perlu server atau layanan hosting tambahan; Vercel tidak dipakai |
@@ -132,7 +134,7 @@ Tabel inti demo (rincian kolom final mengikuti migrasi SQL):
 - `stock_movements` — buku mutasi stok: masuk/keluar, referensi dokumen, alasan, petugas, waktu.
 - `sales` — nota penjualan: nomor nota, cabang, kasir, pelanggan, jenis tunai/bon, nilai, DP, sisa, jatuh tempo, status.
 - `sale_items` — rincian barang terjual dengan snapshot nama, satuan, faktor konversi, kuantitas, harga, dan subtotal.
-- `payments` — pembayaran bon setelah penjualan (sebagian atau penuh), metode, penerima, waktu, catatan.
+- `payments` — pembayaran bon setelah penjualan (sebagian atau penuh), kunci idempotensi, metode, penerima, waktu, catatan.
 - `document_counters` — nomor urut nota per cabang.
 - `audit_logs` — jejak perubahan penting di toko.
 
@@ -230,7 +232,7 @@ Setelah aplikasi berjalan disiapkan data fiktif:
 
 ## 14. Rencana implementasi
 
-1. Fondasi repo: Vite + React, Hono + Workers, TypeScript, Tailwind, Drizzle, konfigurasi Wrangler lokal, skrip migrasi dan seed.
+1. Fondasi repo: Vite + React, Hono + Workers, TypeScript, Tailwind, konfigurasi Wrangler lokal, skrip migrasi dan seed.
 2. Skema platform dan skema toko; trigger/constraint stok dan pembayaran; pembuatan kolam database demo di lokal.
 3. Autentikasi platform dan toko, pemilihan database berdasarkan slug, otorisasi peran dan cabang.
 4. Endpoint dan layar master: cabang, pengguna, barang, pelanggan, stok awal.

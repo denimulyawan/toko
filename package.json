@@ -1,0 +1,41 @@
+{
+  "name": "toko",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplikasi pengelolaan toko bangunan multi-tenant",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "node scripts/wrangler-run.mjs dev --port 8787",
+    "dev:web": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "vitest run",
+    "test:api": "node scripts/smoke-api.mjs",
+    "test:e2e": "node scripts/e2e-browser.mjs",
+    "db:migrate:local": "node scripts/db-migrate.mjs local",
+    "db:migrate:remote": "node scripts/db-migrate.mjs remote",
+    "demo:seed": "node scripts/seed-demo.mjs",
+    "deploy": "npm run build && node scripts/wrangler-run.mjs deploy"
+  },
+  "dependencies": {
+    "hono": "^5.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}
