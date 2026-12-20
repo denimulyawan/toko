@@ -1,6 +1,6 @@
 import { Link, Route, Routes } from 'react-router-dom';
 import { ActivatePage, ForgotPasswordPage, LoginPage, ResetPasswordPage } from './pages/Login';
-import { PlatformHomePage, PlatformLayout, PlatformTenantPage } from './pages/Platform';
+import { PlatformHomePage, PlatformLayout, PlatformTenantPage } from './pages/platform';
 import {
   AccountsPage,
   ProfilesPage,
@@ -8,7 +8,7 @@ import {
   TenantHomePage,
   TenantLayout,
   TenantStoreWorkspacePage,
-} from './pages/Tenant';
+} from './pages/tenant';
 import { CustomersPage, ProductsPage, SuppliersPage } from './pages/Catalog';
 
 function NotFoundPage() {
