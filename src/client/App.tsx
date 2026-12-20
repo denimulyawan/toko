@@ -13,6 +13,7 @@ import { CustomersPage, ProductsPage, SuppliersPage } from './pages/Catalog';
 import { PosPage, ReceiptPage, ReceivablesPage, StockPage, StoreHomePage, StoreLayout } from './pages/Store';
 import { PurchaseDetailPage, PurchasesPage } from './pages/Purchases';
 import { ReportsPage } from './pages/Reports';
+import { CashPage } from './pages/Cash';
 
 function NotFoundPage() {
   return (
@@ -54,6 +55,7 @@ export default function App() {
             <Route path="purchases" element={<PurchasesPage />} />
             <Route path="purchases/:purchaseId" element={<PurchaseDetailPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="cash" element={<CashPage />} />
           </Route>
           <Route path="profiles" element={<ProfilesPage />} />
           <Route path="accounts" element={<AccountsPage />} />
@@ -74,6 +76,7 @@ export default function App() {
           <Route path="purchases" element={<PurchasesPage />} />
           <Route path="purchases/:purchaseId" element={<PurchaseDetailPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="cash" element={<CashPage />} />
         </Route>
         <Route path="profiles" element={<ProfilesPage />} />
         <Route path="accounts" element={<AccountsPage />} />

@@ -18,6 +18,7 @@ Status: implementasi bertahap di branch `feat/final-v1`. `main` masih menyimpan 
 - Retur pembelian: dibatasi barang yang diterima dan belum diretur, dicek terhadap stok tersedia, mengurangi stok dan utang pemasok; kelebihannya menjadi kredit pemasok.
 - Stok opname: menghitung selisih saldo sistem dengan hitung fisik, memposting penyesuaian beralasan dengan idempotensi.
 - Laporan toko: ringkasan penjualan per periode (nota, subtotal, diskon, total bersih, tunai/bon), penjualan per hari, barang terlaris, total piutang tenant, total utang pemasok toko, dan barang stok menipis.
+- Kas & shift kasir: akun Kas Toko/Bank Toko otomatis, buka/tutup shift dengan kas fisik dan selisih beralasan, kas masuk/keluar manual, mutasi kas, serta integrasi penjualan tunai, pembayaran tunai/non-tunai, pembayaran utang, retur tunai, dan void.
 - Tampilan sengaja minimal (teks, kolom, tombol, tabel hitam-putih).
 
 ## Rancangan
@@ -54,6 +55,6 @@ Skrip fondasi dan E2E membuat tenant baru, jadi jalankan pada database kosong—
 ## Berikutnya
 
 1. Google OAuth (menunggu alamat deploy untuk callback), email produksi, deploy Cloudflare Free.
-2. Kas/shift, pengiriman, impor/ekspor. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
+2. Transfer stok antar-toko, pengiriman, impor/ekspor, kunci periode. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
 
 Domain milik pemilik aplikasi tidak dicatat di repository. Petunjuk record DNS dan URL callback Google diberikan saat deploy.

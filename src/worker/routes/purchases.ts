@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppEnv, TenantAccess } from '../types';
 import { requireStoreAccess } from '../lib/auth';
 import { auditStatement } from '../lib/audit';
+import { cashMovementStatement, getOpenShift, getOrCreateDefaultAccount } from '../lib/cash';
 import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
@@ -482,6 +483,8 @@ purchasesRoutes.post('/stores/:storeId/purchases/:purchaseId/payments', async (c
   if (body.amount > remaining) throw new AppError(400, 'PAYMENT_EXCEEDS_REMAINING', `Nominal melebihi sisa utang sebesar ${remaining}.`);
   const paymentId = uuid();
   const now = nowIso();
+  const paymentAccount = await getOrCreateDefaultAccount(access.db, store.id, body.method === 'cash' ? 'cash' : 'bank');
+  const paymentShift = body.method === 'cash' ? await getOpenShift(access.db, store.id) : null;
   try {
     await access.db.batch([
       access.db
@@ -497,6 +500,12 @@ purchasesRoutes.post('/stores/:storeId/purchases/:purchaseId/payments', async (c
         entityId: purchaseId,
         storeId: store.id,
         detail: { purchaseNo: purchase.purchase_no, paymentId, amount: body.amount, method: body.method },
+      }),
+      cashMovementStatement(access.db, {
+        storeId: store.id, accountId: paymentAccount.id, shiftId: paymentShift?.id ?? null, direction: 'out', amount: body.amount,
+        category: body.method === 'cash' ? 'Pembayaran utang tunai' : 'Pembayaran utang non-tunai',
+        note: `${purchase.purchase_no} · ${body.method}`, refType: 'supplier_payment', refId: paymentId,
+        createdBy: access.user.id, createdByName: access.user.name,
       }),
     ]);
   } catch (error) {

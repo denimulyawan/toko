@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppEnv, TenantAccess } from '../types';
 import { requireStoreAccess } from '../lib/auth';
 import { auditStatement } from '../lib/audit';
+import { cashMovementStatement, getOpenShift, getOrCreateDefaultAccount } from '../lib/cash';
 import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
@@ -111,6 +112,15 @@ voidsRoutes.post('/stores/:storeId/sales/:saleId/void', async (c) => {
       detail: { voidNo, invoiceNo: sale.invoice_no, reason: body.reason, cashRefundAmount: sale.paid_amount },
     }),
   );
+  if (sale.sale_type === 'cash' && sale.paid_amount > 0) {
+    const account = await getOrCreateDefaultAccount(access.db, store.id, 'cash');
+    const shift = await getOpenShift(access.db, store.id);
+    statements.push(cashMovementStatement(access.db, {
+      storeId: store.id, accountId: account.id, shiftId: shift?.id ?? null, direction: 'out', amount: sale.paid_amount,
+      category: 'Void penjualan tunai', note: `Void ${sale.invoice_no}`, refType: 'sale_void', refId: voidId,
+      createdBy: access.user.id, createdByName: access.user.name,
+    }));
+  }
   try { await access.db.batch(statements); }
   catch (error) {
     if (isUniqueConstraintError(error)) {

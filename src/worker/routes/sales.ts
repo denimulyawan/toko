@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppEnv, TenantAccess } from '../types';
 import { requireStoreAccess, storeAllowed } from '../lib/auth';
 import { auditStatement } from '../lib/audit';
+import { cashMovementStatement, getOpenShift, getOrCreateDefaultAccount } from '../lib/cash';
 import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
@@ -360,6 +361,15 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
       detail: { invoiceNo, saleType: body.saleType, total, paidAmount, customerId: customer?.id ?? null },
     }),
   );
+  if (body.saleType === 'cash') {
+    const account = await getOrCreateDefaultAccount(access.db, store.id, 'cash');
+    const shift = await getOpenShift(access.db, store.id);
+    statements.push(cashMovementStatement(access.db, {
+      storeId: store.id, accountId: account.id, shiftId: shift?.id ?? null, direction: 'in', amount: total,
+      category: 'Penjualan tunai', note: `Penjualan ${invoiceNo}`, refType: 'sale', refId: saleId,
+      createdBy: access.user.id, createdByName: access.user.name,
+    }));
+  }
   try {
     await access.db.batch(statements);
   } catch (error) {
@@ -446,6 +456,8 @@ salesRoutes.post('/stores/:storeId/sales/:saleId/payments', async (c) => {
   if (body.amount > remaining) throw new AppError(400, 'PAYMENT_EXCEEDS_REMAINING', `Nominal melebihi sisa bon sebesar ${remaining}.`);
   const paymentId = uuid();
   const now = nowIso();
+  const paymentAccount = await getOrCreateDefaultAccount(access.db, store.id, body.method === 'cash' ? 'cash' : 'bank');
+  const paymentShift = body.method === 'cash' ? await getOpenShift(access.db, store.id) : null;
   try {
     await access.db.batch([
       access.db
@@ -464,6 +476,12 @@ salesRoutes.post('/stores/:storeId/sales/:saleId/payments', async (c) => {
         entityId: paymentId,
         storeId: store.id,
         detail: { saleId, invoiceNo: sale.invoice_no, amount: body.amount, method: body.method },
+      }),
+      cashMovementStatement(access.db, {
+        storeId: store.id, accountId: paymentAccount.id, shiftId: paymentShift?.id ?? null, direction: 'in', amount: body.amount,
+        category: body.method === 'cash' ? 'Pembayaran piutang tunai' : 'Pembayaran piutang non-tunai',
+        note: `${sale.invoice_no} · ${body.method}`, refType: 'customer_payment', refId: paymentId,
+        createdBy: access.user.id, createdByName: access.user.name,
       }),
     ]);
   } catch (error) {

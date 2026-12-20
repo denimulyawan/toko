@@ -42,6 +42,7 @@ export function StoreLayout() {
   const canReceivables = can(p, 'store.receivables.view');
   const canPurchases = can(p, 'store.purchases.view');
   const canReports = can(p, 'store.reports.view');
+  const canCash = can(p, 'store.cash.view');
   return (
     <>
       <p>
@@ -55,6 +56,7 @@ export function StoreLayout() {
         {canReceivables && <NavLink to={`${storeBase}/receivables`}>Piutang</NavLink>}
         {canPurchases && <NavLink to={`${storeBase}/purchases`}>Pembelian</NavLink>}
         {canReports && <NavLink to={`${storeBase}/reports`}>Laporan</NavLink>}
+        {canCash && <NavLink to={`${storeBase}/cash`}>Kas &amp; Shift</NavLink>}
       </nav>
       <Outlet context={{ ...tenant, store, storeBase } satisfies StoreCtx} />
     </>
@@ -70,6 +72,7 @@ export function StoreHomePage() {
     { to: `${storeBase}/receivables`, label: 'Piutang Pelanggan', show: can(p, 'store.receivables.view') },
     { to: `${storeBase}/purchases`, label: 'Pembelian & Utang Pemasok', show: can(p, 'store.purchases.view') },
     { to: `${storeBase}/reports`, label: 'Laporan Toko', show: can(p, 'store.reports.view') },
+    { to: `${storeBase}/cash`, label: 'Kas & Shift', show: can(p, 'store.cash.view') },
   ];
   return (
     <>

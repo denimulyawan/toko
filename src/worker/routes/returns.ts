@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppEnv, TenantAccess } from '../types';
 import { requireStoreAccess } from '../lib/auth';
 import { auditStatement } from '../lib/audit';
+import { cashMovementStatement, getOpenShift, getOrCreateDefaultAccount } from '../lib/cash';
 import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
@@ -248,6 +249,15 @@ returnsRoutes.post('/stores/:storeId/sales/:saleId/returns', async (c) => {
       detail: { returnNo, invoiceNo: sale.invoice_no, total, refundAmount, customerCreditAmount },
     }),
   );
+  if (refundAmount > 0) {
+    const account = await getOrCreateDefaultAccount(access.db, store.id, 'cash');
+    const shift = await getOpenShift(access.db, store.id);
+    statements.push(cashMovementStatement(access.db, {
+      storeId: store.id, accountId: account.id, shiftId: shift?.id ?? null, direction: 'out', amount: refundAmount,
+      category: 'Retur penjualan tunai', note: `Retur ${returnNo} · ${sale.invoice_no}`,
+      refType: 'sale_return', refId: returnId, createdBy: access.user.id, createdByName: access.user.name,
+    }));
+  }
   try { await access.db.batch(statements); }
   catch (error) {
     if (isUniqueConstraintError(error)) {
