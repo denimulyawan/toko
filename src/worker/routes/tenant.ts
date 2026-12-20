@@ -24,6 +24,7 @@ import {
 } from '../lib/tenant';
 import { isPermissionSubset, isTenantPermission, TENANT_PERMISSION_CODES, unknownPermissions } from '../../shared/permissions';
 import { normalizeEmail } from '../../shared/domain';
+import { catalogRoutes } from './catalog';
 
 const idSchema = z.string().min(1).max(100);
 const emailSchema = z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Email tidak valid.');
@@ -535,5 +536,7 @@ tenantRoutes.delete('/accounts/:id', requireTenantPermission('tenant.accounts.de
   ]);
   return ok(c, { deleted: true });
 });
+
+tenantRoutes.route('/', catalogRoutes);
 
 // Izin, katalog, pelanggan, pemasok, dan modul operasional toko ditambahkan pada tahap implementasi berikutnya.
