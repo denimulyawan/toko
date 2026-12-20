@@ -26,6 +26,7 @@ import { normalizeEmail } from '../../shared/domain';
 import { catalogRoutes } from './catalog';
 import { purchasesRoutes } from './purchases';
 import { purchaseReturnsRoutes } from './purchase-returns';
+import { reportsRoutes } from './reports';
 import { returnsRoutes } from './returns';
 import { salesRoutes } from './sales';
 import { stockRoutes } from './stock';
@@ -549,5 +550,6 @@ tenantRoutes.route('/', purchasesRoutes);
 tenantRoutes.route('/', returnsRoutes);
 tenantRoutes.route('/', voidsRoutes);
 tenantRoutes.route('/', purchaseReturnsRoutes);
+tenantRoutes.route('/', reportsRoutes);
 
 // Modul operasional toko ditambahkan pada tahap implementasi berikutnya.

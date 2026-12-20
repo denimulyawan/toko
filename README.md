@@ -17,6 +17,7 @@ Status: implementasi bertahap di branch `feat/final-v1`. `main` masih menyimpan 
 - Pembatalan nota (void) beralasan: nota tetap tersimpan berstatus batal, stok kembali; dicatat juga nilai pembayaran yang perlu dikembalikan. Nota yang sudah diretur tidak dapat di-void.
 - Retur pembelian: dibatasi barang yang diterima dan belum diretur, dicek terhadap stok tersedia, mengurangi stok dan utang pemasok; kelebihannya menjadi kredit pemasok.
 - Stok opname: menghitung selisih saldo sistem dengan hitung fisik, memposting penyesuaian beralasan dengan idempotensi.
+- Laporan toko: ringkasan penjualan per periode (nota, subtotal, diskon, total bersih, tunai/bon), penjualan per hari, barang terlaris, total piutang tenant, total utang pemasok toko, dan barang stok menipis.
 - Tampilan sengaja minimal (teks, kolom, tombol, tabel hitam-putih).
 
 ## Rancangan
@@ -53,6 +54,6 @@ Skrip fondasi dan E2E membuat tenant baru, jadi jalankan pada database kosong—
 ## Berikutnya
 
 1. Google OAuth (menunggu alamat deploy untuk callback), email produksi, deploy Cloudflare Free.
-2. Kas/shift, pengiriman, laporan, impor/ekspor. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
+2. Kas/shift, pengiriman, impor/ekspor. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
 
 Domain milik pemilik aplikasi tidak dicatat di repository. Petunjuk record DNS dan URL callback Google diberikan saat deploy.
