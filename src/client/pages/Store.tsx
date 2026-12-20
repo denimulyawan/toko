@@ -125,10 +125,11 @@ export function StockPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState({ productId: '', qty: '', note: '' });
-  const [adjust, setAdjust] = useState({ productId: '', qty: '', note: '' });
-  const [opname, setOpname] = useState({ productId: '', counted: '', note: '' });
-  const [opnameKey, setOpnameKey] = useState(() => newKey('opname'));
+  const [action, setAction] = useState<'opening' | 'adjust' | 'opname'>(canOpening ? 'opening' : canAdjust ? 'adjust' : 'opname');
+  const [stockProductId, setStockProductId] = useState('');
+  const [stockQty, setStockQty] = useState('');
+  const [stockNote, setStockNote] = useState('');
+  const [stockKey, setStockKey] = useState(() => newKey('opname'));
 
   async function load() {
     setLoading(true); setError(null);
@@ -141,50 +142,33 @@ export function StockPage() {
   }
   useEffect(() => { void load(); }, []);
 
-  async function submitOpening(event: FormEvent) {
+  async function submitStock(event: FormEvent) {
     event.preventDefault();
     setBusy(true); setError(null); setMessage(null);
     try {
-      const qtyMilli = parseQtyInput(opening.qty);
-      if (!qtyMilli) throw new Error('Jumlah stok awal tidak valid. Gunakan angka lebih dari nol, maksimal 3 desimal.');
-      if (!opening.productId) throw new Error('Pilih barang terlebih dahulu.');
-      await api(`/api/tenant/stores/${store.id}/stocks/opening`, { method: 'POST', body: { productId: opening.productId, qtyMilli, note: opening.note.trim() || null } });
-      setMessage('Stok awal berhasil dicatat.');
-      setOpening({ productId: '', qty: '', note: '' });
-      await load();
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(false); }
-  }
-
-  async function submitAdjust(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true); setError(null); setMessage(null);
-    try {
-      const qtyMilli = parseSignedQty(adjust.qty);
-      if (!qtyMilli) throw new Error('Jumlah penyesuaian tidak valid dan tidak boleh nol.');
-      if (!adjust.productId) throw new Error('Pilih barang terlebih dahulu.');
-      if (!adjust.note.trim()) throw new Error('Catatan alasan penyesuaian wajib diisi.');
-      await api(`/api/tenant/stores/${store.id}/stocks/adjust`, { method: 'POST', body: { productId: adjust.productId, qtyMilli, note: adjust.note.trim() } });
-      setMessage('Penyesuaian stok berhasil dicatat.');
-      setAdjust({ productId: '', qty: '', note: '' });
-      await load();
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(false); }
-  }
-
-  async function submitOpname(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true); setError(null); setMessage(null);
-    try {
-      const countedQtyMilli = parseQtyInput(opname.counted);
-      if (countedQtyMilli === null) throw new Error('Jumlah hitung fisik tidak valid. Isi angka tidak negatif, maksimal 3 desimal.');
-      if (!opname.productId) throw new Error('Pilih barang terlebih dahulu.');
-      if (opname.note.trim().length < 3) throw new Error('Catatan alasan opname wajib diisi minimal 3 karakter.');
-      const result = await api<{ differenceMilli: number; qtyMilli: number }>(`/api/tenant/stores/${store.id}/stocks/opname`, {
-        method: 'POST', body: { idempotencyKey: opnameKey, productId: opname.productId, countedQtyMilli, note: opname.note.trim() },
-      });
-      setMessage(`Opname tercatat. Selisih ${formatQty(result.differenceMilli)} satuan dasar; stok sekarang ${formatQty(result.qtyMilli)}.`);
-      setOpname({ productId: '', counted: '', note: '' }); setOpnameKey(newKey('opname'));
+      if (!stockProductId) throw new Error('Pilih barang terlebih dahulu.');
+      if (action === 'opening') {
+        const qtyMilli = parseQtyInput(stockQty);
+        if (!qtyMilli) throw new Error('Jumlah stok awal tidak valid. Gunakan angka lebih dari nol, maksimal 3 desimal.');
+        await api(`/api/tenant/stores/${store.id}/stocks/opening`, { method: 'POST', body: { productId: stockProductId, qtyMilli, note: stockNote.trim() || null } });
+        setMessage('Stok awal berhasil dicatat.');
+      } else if (action === 'adjust') {
+        const qtyMilli = parseSignedQty(stockQty);
+        if (!qtyMilli) throw new Error('Jumlah penyesuaian tidak valid dan tidak boleh nol.');
+        if (stockNote.trim().length < 3) throw new Error('Catatan alasan penyesuaian wajib diisi minimal 3 karakter.');
+        await api(`/api/tenant/stores/${store.id}/stocks/adjust`, { method: 'POST', body: { productId: stockProductId, qtyMilli, note: stockNote.trim() } });
+        setMessage('Penyesuaian stok berhasil dicatat.');
+      } else {
+        const countedQtyMilli = parseQtyInput(stockQty);
+        if (countedQtyMilli === null) throw new Error('Jumlah hitung fisik tidak valid. Isi angka tidak negatif, maksimal 3 desimal.');
+        if (stockNote.trim().length < 3) throw new Error('Catatan alasan opname wajib diisi minimal 3 karakter.');
+        const result = await api<{ differenceMilli: number; qtyMilli: number }>(`/api/tenant/stores/${store.id}/stocks/opname`, {
+          method: 'POST', body: { idempotencyKey: stockKey, productId: stockProductId, countedQtyMilli, note: stockNote.trim() },
+        });
+        setMessage(`Opname tercatat. Selisih ${formatQty(result.differenceMilli)} satuan dasar; stok sekarang ${formatQty(result.qtyMilli)}.`);
+        setStockKey(newKey('opname'));
+      }
+      setStockProductId(''); setStockQty(''); setStockNote('');
       await load();
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -199,82 +183,47 @@ export function StockPage() {
       {message && <div className="success">{message}</div>}
       {stocks.length === 0 ? <p>Belum ada barang stok di katalog.</p> : (
         <table>
-          <thead><tr><th>Kode</th><th>Barang</th><th>Stok saat ini</th><th>Stok minimum</th><th>Keterangan</th></tr></thead>
+          <thead><tr><th>Barang</th><th>Stok saat ini</th><th>Keterangan</th></tr></thead>
           <tbody>
             {stocks.map((row) => (
               <tr key={row.productId}>
-                <td>{row.sku}</td><td>{row.name}</td>
+                <td>{row.name}<br /><span className="muted">{row.sku}</span></td>
                 <td className="num">{formatQty(row.qtyMilli)} {row.baseUnit}</td>
-                <td className="num">{formatQty(row.minStockMilli)} {row.baseUnit}</td>
                 <td>{row.isLow ? 'Menipis' : ''}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {canOpening && (
+      {(canOpening || canAdjust || canOpname) && (
         <fieldset>
-          <legend>Catat Stok Awal</legend>
-          <p className="muted">Satu barang di satu toko hanya dapat dicatat sekali dari sini. Jumlah diisi dalam satuan dasar barang.</p>
-          <form onSubmit={submitOpening}>
-            <Field label="Barang untuk stok awal">
-              <select value={opening.productId} onChange={(e) => setOpening((o) => ({ ...o, productId: e.target.value }))} required>
-                <option value="">Pilih barang</option>
-                {stocks.map((row) => <option key={row.productId} value={row.productId}>{row.sku} — {row.name} ({row.baseUnit})</option>)}
+          <legend>Catat Perubahan Stok</legend>
+          <p className="muted">Pilih satu tindakan. Stok awal hanya untuk pertama kali; opname untuk hasil hitung fisik; penyesuaian untuk tambah/kurangi biasa.</p>
+          <form onSubmit={submitStock}>
+            <Field label="Tindakan stok">
+              <select value={action} onChange={(e) => { setAction(e.target.value as typeof action); setStockQty(''); setStockNote(''); setError(null); setMessage(null); }}>
+                {canOpening && <option value="opening">Stok awal — catat pertama kali</option>}
+                {canAdjust && <option value="adjust">Penyesuaian stok — tambah/kurangi</option>}
+                {canOpname && <option value="opname">Stok opname — isi jumlah fisik</option>}
               </select>
             </Field>{' '}
-            <Field label="Jumlah stok awal dalam satuan dasar">
-              <input type="number" min="0.001" step="0.001" value={opening.qty} onChange={(e) => setOpening((o) => ({ ...o, qty: e.target.value }))} required />
+            <Field label="Barang">
+              <select value={stockProductId} onChange={(e) => setStockProductId(e.target.value)} required>
+                <option value="">Pilih barang</option>
+                {stocks.map((row) => <option key={row.productId} value={row.productId}>{row.name} — stok {formatQty(row.qtyMilli)} {row.baseUnit}</option>)}
+              </select>
             </Field>{' '}
-            <Field label="Catatan stok awal (opsional)">
-              <input value={opening.note} onChange={(e) => setOpening((o) => ({ ...o, note: e.target.value }))} maxLength={300} />
+            <Field label={action === 'opening' ? 'Jumlah stok awal (satuan dasar)' : action === 'adjust' ? 'Tambah/kurangi stok (contoh -2.5; satuan dasar)' : 'Jumlah fisik hasil hitung (satuan dasar)'}>
+              <input type="number" step="0.001" min={action === 'adjust' ? undefined : 0} value={stockQty} onChange={(e) => setStockQty(e.target.value)} required />
             </Field>{' '}
-            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Stok Awal'}</button>
+            <Field label={action === 'opening' ? 'Catatan stok awal (opsional)' : action === 'adjust' ? 'Alasan penyesuaian' : 'Alasan opname'}>
+              <input value={stockNote} onChange={(e) => setStockNote(e.target.value)} required={action !== 'opening'} maxLength={300} />
+            </Field>{' '}
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : action === 'opening' ? 'Catat Stok Awal' : action === 'adjust' ? 'Catat Penyesuaian' : 'Catat Opname'}</button>
           </form>
         </fieldset>
       )}
-      {canAdjust && (
-        <fieldset>
-          <legend>Penyesuaian Stok</legend>
-          <p className="muted">Isi jumlah positif untuk menambah atau negatif untuk mengurangi, dalam satuan dasar. Contoh: -2.5 untuk mengurangi 2,5 kg.</p>
-          <form onSubmit={submitAdjust}>
-            <Field label="Barang untuk penyesuaian">
-              <select value={adjust.productId} onChange={(e) => setAdjust((a) => ({ ...a, productId: e.target.value }))} required>
-                <option value="">Pilih barang</option>
-                {stocks.map((row) => <option key={row.productId} value={row.productId}>{row.sku} — {row.name} ({row.baseUnit})</option>)}
-              </select>
-            </Field>{' '}
-            <Field label="Jumlah penyesuaian (satuan dasar)">
-              <input type="number" step="0.001" value={adjust.qty} onChange={(e) => setAdjust((a) => ({ ...a, qty: e.target.value }))} required />
-            </Field>{' '}
-            <Field label="Catatan alasan penyesuaian">
-              <input value={adjust.note} onChange={(e) => setAdjust((a) => ({ ...a, note: e.target.value }))} required maxLength={300} />
-            </Field>{' '}
-            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Penyesuaian'}</button>
-          </form>
-        </fieldset>
-      )}
-      {canOpname && (
-        <fieldset>
-          <legend>Stok Opname</legend>
-          <p className="muted">Isi jumlah fisik hasil hitung dalam satuan dasar. Sistem mencatat selisih terhadap saldo buku dan memposting penyesuaian opname beralasan.</p>
-          <form onSubmit={submitOpname}>
-            <Field label="Barang untuk opname">
-              <select value={opname.productId} onChange={(e) => setOpname((o) => ({ ...o, productId: e.target.value }))} required>
-                <option value="">Pilih barang</option>
-                {stocks.map((row) => <option key={row.productId} value={row.productId}>{row.sku} — {row.name} ({row.baseUnit}) — system {formatQty(row.qtyMilli)}</option>)}
-              </select>
-            </Field>{' '}
-            <Field label="Jumlah fisik hasil hitung (satuan dasar)">
-              <input type="number" min="0" step="0.001" value={opname.counted} onChange={(e) => setOpname((o) => ({ ...o, counted: e.target.value }))} required />
-            </Field>{' '}
-            <Field label="Catatan alasan opname">
-              <input value={opname.note} onChange={(e) => setOpname((o) => ({ ...o, note: e.target.value }))} required maxLength={300} />
-            </Field>{' '}
-            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Opname'}</button>
-          </form>
-        </fieldset>
-      )}
+
       <p><Link to={basePath}>← Ruang Manajemen Tenant</Link></p>
     </>
   );

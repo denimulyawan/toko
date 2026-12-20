@@ -31,6 +31,8 @@ function milliToInput(value: number): string {
   return `${value < 0 ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
+const UNIT_OPTIONS = ['pcs', 'buah', 'unit', 'set', 'lusin', 'kg', 'gram', 'ton', 'liter', 'ml', 'meter', 'cm', 'm2', 'm3', 'batang', 'lembar', 'sak', 'kardus', 'dus', 'pack', 'roll', 'rit', 'ikat', 'kaleng', 'tabung', 'jasa'];
+
 type UnitForm = {
   id?: string;
   name: string;
@@ -39,6 +41,7 @@ type UnitForm = {
   retail: string;
   wholesale: string;
   project: string;
+  showAdvanced: boolean;
 };
 
 type ProductForm = {
@@ -52,7 +55,7 @@ type ProductForm = {
 };
 
 function emptyUnit(defaultFlag: boolean): UnitForm {
-  return { name: '', conversion: '1', isDefault: defaultFlag, retail: '', wholesale: '', project: '' };
+  return { name: '', conversion: '1', isDefault: defaultFlag, retail: '', wholesale: '', project: '', showAdvanced: false };
 }
 
 const emptyProductForm: ProductForm = {
@@ -81,6 +84,7 @@ function productToForm(product: CatalogProduct): ProductForm {
       retail: unit.prices.retail === null ? '' : String(unit.prices.retail),
       wholesale: unit.prices.wholesale === null ? '' : String(unit.prices.wholesale),
       project: unit.prices.project === null ? '' : String(unit.prices.project),
+      showAdvanced: unit.prices.wholesale !== null || unit.prices.project !== null,
     })),
   };
 }
@@ -219,31 +223,69 @@ export function ProductsPage() {
         <fieldset>
           <legend>{editingId ? 'Ubah Barang' : 'Tambah Barang'}</legend>
           <form onSubmit={submit}>
-            <Field label="Kode barang (opsional)"><input value={form.sku} onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))} maxLength={40} /></Field>
             <Field label="Nama barang"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} /></Field>
-            <Field label="Kategori (opsional)"><input value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} maxLength={100} /></Field>
             <Field label="Jenis barang">
               <select value={form.itemType} onChange={(e) => setForm((f) => ({ ...f, itemType: e.target.value as ProductForm['itemType'] }))}>
                 <option value="goods">Barang stok</option>
                 <option value="service">Jasa (tanpa stok)</option>
               </select>
             </Field>
+            <details>
+              <summary>Detail tambahan (opsional)</summary>
+              <Field label="Kode barang (kosongkan agar dibuat otomatis)"><input value={form.sku} onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))} maxLength={40} /></Field>
+              <Field label="Kategori"><input value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} maxLength={100} /></Field>
+            </details>
             {form.itemType === 'goods' && (
-              <Field label="Satuan dasar stok (contoh kg, m3, batang)"><input value={form.baseUnit} onChange={(e) => setForm((f) => ({ ...f, baseUnit: e.target.value }))} required maxLength={30} /></Field>
+              <Field label="Satuan dasar stok">
+                <select
+                  value={form.baseUnit}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setForm((f) => ({
+                      ...f,
+                      baseUnit: value,
+                      units: f.units.map((unit) => (unit.name === f.baseUnit || unit.name === '' ? { ...unit, name: value, conversion: '1' } : unit)),
+                    }));
+                  }}
+                  required
+                >
+                  <option value="">Pilih satuan dasar</option>
+                  {UNIT_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </Field>
             )}
             <label><input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} /> Aktif</label>
             {form.units.map((unit, index) => (
               <fieldset key={index}>
                 <legend>Satuan jual {index + 1}</legend>
-                <Field label="Nama satuan jual (contoh sak, kg, rit)"><input value={unit.name} onChange={(e) => updateUnit(index, { name: e.target.value })} required maxLength={30} /></Field>
-                {form.itemType === 'goods' && (
-                  <Field label="1 satuan jual = berapa satuan dasar"><input type="number" min="0.001" step="0.001" value={unit.conversion} onChange={(e) => updateUnit(index, { conversion: e.target.value })} required /></Field>
+                <Field label="Satuan jual">
+                  <select
+                    value={unit.name}
+                    onChange={(e) => {
+                      const name = e.target.value;
+                      updateUnit(index, form.itemType === 'goods' && name === form.baseUnit ? { name, conversion: '1' } : { name });
+                    }}
+                    required
+                  >
+                    <option value="">Pilih satuan jual</option>
+                    {unit.name && !UNIT_OPTIONS.includes(unit.name) && <option value={unit.name}>{unit.name}</option>}
+                    {UNIT_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </Field>
+                {form.itemType === 'goods' && unit.name !== form.baseUnit && (
+                  <Field label={`1 ${unit.name || 'satuan jual'} = berapa ${form.baseUnit || 'satuan dasar'}`}><input type="number" min="0.001" step="0.001" value={unit.conversion} onChange={(e) => updateUnit(index, { conversion: e.target.value })} required /></Field>
                 )}
                 <label><input type="radio" name="default-unit" checked={unit.isDefault} onChange={() => setDefaultUnit(index)} /> Satuan default</label>
                 <br />
                 <Field label="Harga eceran (Rp)"><input inputMode="numeric" value={unit.retail} onChange={(e) => updateUnit(index, { retail: e.target.value })} required /></Field>
-                <Field label="Harga grosir (Rp, opsional)"><input inputMode="numeric" value={unit.wholesale} onChange={(e) => updateUnit(index, { wholesale: e.target.value })} /></Field>
-                <Field label="Harga proyek (Rp, opsional)"><input inputMode="numeric" value={unit.project} onChange={(e) => updateUnit(index, { project: e.target.value })} /></Field>
+                {unit.showAdvanced ? (
+                  <>
+                    <Field label="Harga grosir (Rp, opsional)"><input inputMode="numeric" value={unit.wholesale} onChange={(e) => updateUnit(index, { wholesale: e.target.value })} /></Field>
+                    <Field label="Harga proyek (Rp, opsional)"><input inputMode="numeric" value={unit.project} onChange={(e) => updateUnit(index, { project: e.target.value })} /></Field>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => updateUnit(index, { showAdvanced: true })}>Atur harga grosir/proyek (opsional)</button>
+                )}
                 {form.units.length > 1 && <button type="button" onClick={() => removeUnit(index)}>Hapus Satuan</button>}
               </fieldset>
             ))}

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import type { Session, SessionStore, SessionTenant, TenantAccount, TenantProfile } from '../types';
 import { can } from '../types';
-import { TENANT_PERMISSIONS, type PermissionDefinition } from '../../shared/permissions';
+import { TENANT_PERMISSION_MENUS, type PermissionMenu, type PermissionMenuAction } from '../../shared/permission-menus';
 import { api, errorText, isUnauthorized, setApiTenantContext } from '../lib/api';
 import { ErrorBox, Field, Loading, PageTitle } from '../components';
 
@@ -273,16 +273,6 @@ export function StoresPage() {
 
 // ---------------------------------------------------------------- Profiles
 
-const groupedPermissions = (() => {
-  const groups = new Map<string, PermissionDefinition[]>();
-  for (const permission of TENANT_PERMISSIONS) {
-    const list = groups.get(permission.group) ?? [];
-    list.push(permission);
-    groups.set(permission.group, list);
-  }
-  return [...groups.entries()];
-})();
-
 type ProfileForm = { name: string; permissionCodes: string[]; allStores: boolean; storeIds: string[] };
 const emptyProfileForm: ProfileForm = { name: '', permissionCodes: [], allStores: true, storeIds: [] };
 
@@ -311,8 +301,24 @@ export function ProfilesPage() {
   useEffect(() => { void load(); }, []);
 
   function reset() { setForm(emptyProfileForm); setEditingId(null); }
-  function togglePermission(code: string) {
-    setForm((f) => ({ ...f, permissionCodes: f.permissionCodes.includes(code) ? f.permissionCodes.filter((c) => c !== code) : [...f.permissionCodes, code] }));
+  function toggleMenuAction(menu: PermissionMenu, action: PermissionMenuAction) {
+    setForm((f) => {
+      const allowed = new Set(f.permissionCodes);
+      const checked = action.codes.every((code) => allowed.has(code));
+      if (checked) {
+        for (const code of action.codes) allowed.delete(code);
+        if (action.view) {
+          // Tanpa izin lihat, aksi lain di menu yang sama tidak berguna.
+          for (const other of menu.actions) if (!other.view) for (const code of other.codes) allowed.delete(code);
+        }
+      } else {
+        for (const code of action.codes) allowed.add(code);
+        if (!action.view) {
+          for (const view of menu.actions.filter((item) => item.view)) for (const code of view.codes) allowed.add(code);
+        }
+      }
+      return { ...f, permissionCodes: [...allowed] };
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -366,13 +372,19 @@ export function ProfilesPage() {
                 ))}
               </div>
             )}
-            <h3>Izin</h3>
-            {groupedPermissions.map(([group, items]) => (
-              <fieldset key={group}>
-                <legend>{group}</legend>
-                {items.map((item) => (
-                  <label key={item.code} style={{ display: 'block' }}>
-                    <input type="checkbox" checked={form.permissionCodes.includes(item.code)} onChange={() => togglePermission(item.code)} /> {item.label}
+            <h3>Izin per Menu</h3>
+            <p className="muted">Centang tindakan yang boleh dilakukan. Izin dikelompokkan per menu; memilih tindakan selain Lihat otomatis menambahkan izin Lihat. Tidak ada jabatan tetap—profil ini bebas Anda atur.</p>
+            {TENANT_PERMISSION_MENUS.map((menu) => (
+              <fieldset key={menu.menu}>
+                <legend>{menu.menu}</legend>
+                <p className="muted">{menu.description}</p>
+                {menu.actions.map((action) => (
+                  <label key={action.label} style={{ display: 'block' }}>
+                    <input
+                      type="checkbox"
+                      checked={action.codes.every((code) => form.permissionCodes.includes(code))}
+                      onChange={() => toggleMenuAction(menu, action)}
+                    /> {action.label}
                   </label>
                 ))}
               </fieldset>

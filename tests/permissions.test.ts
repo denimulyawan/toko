@@ -9,6 +9,7 @@ import {
   isTenantPermission,
   unknownPermissions,
 } from '../src/shared/permissions';
+import { PERMISSION_MENU_CODES, TENANT_PERMISSION_MENUS } from '../src/shared/permission-menus';
 
 describe('katalog izin final', () => {
   it('tidak ada kode ganda di masing-masing area', () => {
@@ -32,6 +33,12 @@ describe('katalog izin final', () => {
     expect(TENANT_PERMISSION_CODES).toContain('tenant.periods.manage');
     expect(TENANT_PERMISSION_CODES).toContain('store.receivables.collect');
     expect(TENANT_PERMISSION_CODES).toContain('store.stock.allow_negative');
+  });
+
+  it('semua izin tenant masuk tepat satu aksi di menu yang dapat dipahami pengguna', () => {
+    expect(new Set(PERMISSION_MENU_CODES).size).toBe(PERMISSION_MENU_CODES.length);
+    expect([...PERMISSION_MENU_CODES].sort()).toEqual([...TENANT_PERMISSION_CODES].sort());
+    expect(TENANT_PERMISSION_MENUS.every((menu) => menu.actions.length > 0)).toBe(true);
   });
 });
 
