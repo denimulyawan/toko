@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
 import { ActivatePage, ForgotPasswordPage, LoginPage, ResetPasswordPage } from './pages/Login';
 import { PlatformHomePage, PlatformLayout, PlatformTenantPage } from './pages/Platform';
 import {
@@ -23,6 +24,15 @@ function NotFoundPage() {
 }
 
 export default function App() {
+  useEffect(() => {
+    // input[type=number] masih menerima huruf e/E dan tanda + di browser.
+    const blockInvalidNumberKeys = (event: KeyboardEvent) => {
+      const target = event.target as HTMLInputElement | null;
+      if (target?.tagName === 'INPUT' && target.type === 'number' && ['e', 'E', '+'].includes(event.key)) event.preventDefault();
+    };
+    document.addEventListener('keydown', blockInvalidNumberKeys, true);
+    return () => document.removeEventListener('keydown', blockInvalidNumberKeys, true);
+  }, []);
   return (
     <Routes>
       <Route path="/" element={<LoginPage />} />

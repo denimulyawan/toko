@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { InputHTMLAttributes, ReactNode } from 'react';
 
 export function ErrorBox({ children }: { children?: ReactNode }) {
   if (!children) return null;
@@ -30,6 +30,24 @@ export function PageTitle({ children }: { children: ReactNode }) {
 
 export function Muted({ children }: { children: ReactNode }) {
   return <span className="muted">{children}</span>;
+}
+
+type MoneyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
+  value: string;
+  onChange: (value: string) => void;
+};
+
+/** Input Rupiah: hanya angka, titik ribuan, dan spasi yang dapat diketik. */
+export function MoneyInput({ value, onChange, ...rest }: MoneyInputProps) {
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode="numeric"
+      value={value}
+      onChange={(event) => onChange(event.target.value.replace(/[^0-9.\s]/g, ''))}
+    />
+  );
 }
 
 export function statusLabel(status: string): string {

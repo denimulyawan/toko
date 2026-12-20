@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatQty, formatRupiah, parseQtyInput, parseRupiahInput } from '../../shared/domain';
 import { can } from '../types';
 import { api, errorText } from '../lib/api';
-import { ErrorBox, Field, Loading, PageTitle } from '../components';
+import { ErrorBox, Field, Loading, MoneyInput, PageTitle } from '../components';
 import { useTenantCtx } from './Tenant';
 
 type ProductUnit = {
@@ -260,7 +260,7 @@ export function ProductsPage() {
                 )}
                 <label><input type="radio" name="default-unit" checked={unit.isDefault} onChange={() => setDefaultUnit(index)} /> Satuan default</label>
                 <br />
-                <Field label="Harga jual (Rp)"><input inputMode="numeric" value={unit.sellPrice} onChange={(e) => updateUnit(index, { sellPrice: e.target.value })} required /></Field>
+                <Field label="Harga jual (Rp)"><MoneyInput value={unit.sellPrice} onChange={(value) => updateUnit(index, { sellPrice: value })} required /></Field>
                 {form.units.length > 1 && <button type="button" onClick={() => removeUnit(index)}>Hapus Satuan</button>}
               </fieldset>
             ))}
@@ -401,7 +401,7 @@ export function CustomersPage() {
             <Field label="Nama pelanggan"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} /></Field>
             <Field label="Telepon"><input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
             <Field label="Alamat"><input value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} /></Field>
-            <Field label="Batas bon (Rp; 0 = tanpa batas khusus)"><input inputMode="numeric" value={form.creditLimit} onChange={(e) => setForm((f) => ({ ...f, creditLimit: e.target.value }))} /></Field>
+            <Field label="Batas bon (Rp; 0 = tanpa batas khusus)"><MoneyInput value={form.creditLimit} onChange={(value) => setForm((f) => ({ ...f, creditLimit: value }))} /></Field>
             <Field label="Tempo pembayaran (hari)"><input type="number" min="0" max="365" value={form.creditTermDays} onChange={(e) => setForm((f) => ({ ...f, creditTermDays: e.target.value }))} /></Field>
             <label><input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} /> Aktif</label>
             <br />

@@ -13,7 +13,7 @@ import {
   parseRupiahInput,
 } from '../../shared/domain';
 import { api, errorText, newKey } from '../lib/api';
-import { ErrorBox, Field, Loading, PageTitle } from '../components';
+import { ErrorBox, Field, Loading, MoneyInput, PageTitle } from '../components';
 import { useTenantCtx } from './Tenant';
 
 type TenantCtx = ReturnType<typeof useTenantCtx>;
@@ -453,15 +453,15 @@ export function PosPage() {
               <label><input type="radio" name="saleType" value="cash" checked={saleType === 'cash'} disabled={!canCash} onChange={() => setSaleType('cash')} /> Tunai</label>{' '}
               <label><input type="radio" name="saleType" value="credit" checked={saleType === 'credit'} disabled={!canCredit} onChange={() => setSaleType('credit')} /> Bon</label>
             </p>
-            {canDiscount && <p><Field label="Diskon (Rp, opsional)"><input inputMode="numeric" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field></p>}
+            {canDiscount && <p><Field label="Diskon (Rp, opsional)"><MoneyInput value={discount} onChange={(value) => setDiscount(value)} /></Field></p>}
             {saleType === 'cash' ? (
               <p>
-                <Field label="Uang diterima (Rp)"><input inputMode="numeric" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} placeholder={`minimal ${total}`} /></Field>
+                <Field label="Uang diterima (Rp)"><MoneyInput value={cashReceived} onChange={(value) => setCashReceived(value)} placeholder={`minimal ${total}`} /></Field>
                 {parseRupiahInput(cashReceived) !== null && parseRupiahInput(cashReceived)! >= total && <span> Kembalian: {formatRupiah(parseRupiahInput(cashReceived)! - total)}</span>}
               </p>
             ) : (
               <p>
-                <Field label="DP (Rp, boleh kosong)"><input inputMode="numeric" value={downPayment} onChange={(e) => setDownPayment(e.target.value)} /></Field>{' '}
+                <Field label="DP (Rp, boleh kosong)"><MoneyInput value={downPayment} onChange={(value) => setDownPayment(value)} /></Field>{' '}
                 <Field label="Jatuh tempo"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
               </p>
             )}
@@ -835,7 +835,7 @@ export function ReceivablesPage() {
           <legend>Catat Pembayaran — {selected.invoiceNo}</legend>
           <p>Pelanggan: {selected.customerName} · Sisa bon: <strong>{formatRupiah(selected.remaining)}</strong></p>
           <form onSubmit={submit}>
-            <Field label="Nominal pembayaran (Rp)"><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+            <Field label="Nominal pembayaran (Rp)"><MoneyInput value={amount} onChange={(value) => setAmount(value)} required /></Field>
             <Field label="Metode pembayaran">
               <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
                 <option value="cash">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option><option value="other">Lainnya</option>

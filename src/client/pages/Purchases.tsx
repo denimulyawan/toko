@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { can } from '../types';
 import { formatDateOnly, formatDateTime, formatQty, formatRupiah, jakartaDateString, parseQtyInput, parseRupiahInput } from '../../shared/domain';
 import { api, errorText, newKey } from '../lib/api';
-import { ErrorBox, Field, Loading, PageTitle } from '../components';
+import { ErrorBox, Field, Loading, MoneyInput, PageTitle } from '../components';
 import { useStoreCtx } from './Store';
 
 type Supplier = { id: string; name: string; isActive: boolean };
@@ -196,7 +196,7 @@ export function PurchasesPage() {
                     </select>
                   </Field>{' '}
                   <Field label="Jumlah"><input type="number" min="0.001" step="0.001" value={row.qty} onChange={(e) => updateRow(index, { qty: e.target.value })} required /></Field>{' '}
-                  <Field label="Harga beli per satuan (Rp)"><input inputMode="numeric" value={row.unitCost} onChange={(e) => updateRow(index, { unitCost: e.target.value })} required /></Field>{' '}
+                  <Field label="Harga beli per satuan (Rp)"><MoneyInput value={row.unitCost} onChange={(value) => updateRow(index, { unitCost: value })} required /></Field>{' '}
                   {rows.length > 1 && <button type="button" onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>Hapus Baris</button>}
                 </fieldset>
               );
@@ -416,7 +416,7 @@ export function PurchaseDetailPage() {
           <legend>Bayar Utang Pemasok</legend>
           <form onSubmit={submitPayment}>
             <p>Sisa utang: <strong>{formatRupiah(purchase.remaining)}</strong></p>
-            <Field label="Nominal pembayaran utang (Rp)"><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>{' '}
+            <Field label="Nominal pembayaran utang (Rp)"><MoneyInput value={amount} onChange={(value) => setAmount(value)} required /></Field>{' '}
             <Field label="Metode pembayaran utang">
               <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
                 <option value="cash">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option><option value="other">Lainnya</option>
