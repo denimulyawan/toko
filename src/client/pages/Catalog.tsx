@@ -4,7 +4,7 @@ import { formatQty, formatRupiah, parseQtyInput, parseRupiahInput } from '../../
 import { can } from '../types';
 import { api, errorText } from '../lib/api';
 import { ErrorBox, Field, Loading, PageTitle } from '../components';
-import { useTenantCtx } from './tenant';
+import { useTenantCtx } from './Tenant';
 
 type UnitPrice = { retail: number | null; wholesale: number | null; project: number | null };
 type ProductUnit = {
