@@ -307,14 +307,14 @@ export function ProfilesPage() {
       const checked = action.codes.every((code) => allowed.has(code));
       if (checked) {
         for (const code of action.codes) allowed.delete(code);
-        if (action.view) {
+        if (action.key === 'read') {
           // Tanpa izin lihat, aksi lain di menu yang sama tidak berguna.
-          for (const other of menu.actions) if (!other.view) for (const code of other.codes) allowed.delete(code);
+          for (const other of menu.actions) if (other.key !== 'read') for (const code of other.codes) allowed.delete(code);
         }
       } else {
         for (const code of action.codes) allowed.add(code);
-        if (!action.view) {
-          for (const view of menu.actions.filter((item) => item.view)) for (const code of view.codes) allowed.add(code);
+        if (action.key !== 'read') {
+          for (const view of menu.actions.filter((item) => item.key === 'read')) for (const code of view.codes) allowed.add(code);
         }
       }
       return { ...f, permissionCodes: [...allowed] };
@@ -373,20 +373,23 @@ export function ProfilesPage() {
               </div>
             )}
             <h3>Izin per Menu</h3>
-            <p className="muted">Centang tindakan yang boleh dilakukan. Izin dikelompokkan per menu; memilih tindakan selain Lihat otomatis menambahkan izin Lihat. Tidak ada jabatan tetap—profil ini bebas Anda atur.</p>
+            <p className="muted">Setiap menu hanya punya empat centang: Create (buat), Read (lihat), Edit (ubah), Delete (hapus). Centang yang diinginkan; memilih selain Read otomatis mencentang Read. Sebagian menu memakai satu izin kelola bersama sehingga beberapa centang dapat bergerak bersama. Tidak ada jabatan tetap.</p>
             {TENANT_PERMISSION_MENUS.map((menu) => (
               <fieldset key={menu.menu}>
                 <legend>{menu.menu}</legend>
                 <p className="muted">{menu.description}</p>
-                {menu.actions.map((action) => (
-                  <label key={action.label} style={{ display: 'block' }}>
-                    <input
-                      type="checkbox"
-                      checked={action.codes.every((code) => form.permissionCodes.includes(code))}
-                      onChange={() => toggleMenuAction(menu, action)}
-                    /> {action.label}
-                  </label>
-                ))}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+                  {menu.actions.map((action) => (
+                    <label key={action.key}>
+                      <input
+                        type="checkbox"
+                        checked={action.codes.length > 0 && action.codes.every((code) => form.permissionCodes.includes(code))}
+                        disabled={action.codes.length === 0}
+                        onChange={() => toggleMenuAction(menu, action)}
+                      /> {action.label}
+                    </label>
+                  ))}
+                </div>
               </fieldset>
             ))}
             <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Buat Profil'}</button>{' '}

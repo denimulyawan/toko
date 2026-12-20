@@ -35,10 +35,9 @@ describe('katalog izin final', () => {
     expect(TENANT_PERMISSION_CODES).toContain('store.stock.allow_negative');
   });
 
-  it('semua izin tenant masuk tepat satu aksi di menu yang dapat dipahami pengguna', () => {
-    expect(new Set(PERMISSION_MENU_CODES).size).toBe(PERMISSION_MENU_CODES.length);
+  it('semua izin tenant tercakup oleh menu dengan empat aksi Create, Read, Edit, Delete', () => {
     expect([...PERMISSION_MENU_CODES].sort()).toEqual([...TENANT_PERMISSION_CODES].sort());
-    expect(TENANT_PERMISSION_MENUS.every((menu) => menu.actions.length > 0)).toBe(true);
+    expect(TENANT_PERMISSION_MENUS.every((menu) => menu.actions.map((action) => action.key).join(',') === 'create,read,edit,delete')).toBe(true);
   });
 });
 
