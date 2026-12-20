@@ -11,7 +11,7 @@ Status: implementasi bertahap di branch `feat/final-v1`. `main` masih menyimpan 
 - Mode platform: pemilik aplikasi atau akun platform berizin dapat masuk ke data tenant (lihat/ubah) dengan audit aktor platform.
 - Ruang Manajemen Tenant: multi-toko, profil izin bebas (izin per tindakan + lingkup toko), akun tenant dengan aturan subset izin.
 - Katalog: barang stok/jasa, multi-satuan jual, harga eceran/grosir/proyek; pelanggan; pemasok.
-- Backend stok per toko, stok awal, penyesuaian stok, penjualan tunai/bon, pembayaran piutang, idempotensi, dan nomor nota. Tampilan Ruang Toko untuk modul ini masih dikerjakan berikutnya.
+- Ruang Toko: stok per toko (stok awal dan penyesuaian), kasir/penjualan tunai dan bon, nota, serta piutang dan pembayaran sebagian/penuh; idempotensi dan nomor nota.
 - Tampilan sengaja minimal (teks, kolom, tombol, tabel hitam-putih).
 
 ## Rancangan
@@ -47,8 +47,7 @@ Skrip fondasi dan E2E membuat tenant baru, jadi jalankan pada database kosong—
 
 ## Berikutnya
 
-1. Tampilan Ruang Toko: stok per toko, kasir/penjualan tunai dan bon, nota, piutang/pembayaran.
-2. Google OAuth (menunggu alamat deploy untuk callback), email produksi, deploy Cloudflare Free.
-3. Pembelian/utang pemasok, retur, opname, kas/shift, pengiriman, laporan, impor/ekspor. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
+1. Google OAuth (menunggu alamat deploy untuk callback), email produksi, deploy Cloudflare Free.
+2. Pembelian/utang pemasok, retur, opname, kas/shift, pengiriman, laporan, impor/ekspor. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
 
 Domain milik pemilik aplikasi tidak dicatat di repository. Petunjuk record DNS dan URL callback Google diberikan saat deploy.

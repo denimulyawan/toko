@@ -7,9 +7,9 @@ import {
   StoresPage,
   TenantHomePage,
   TenantLayout,
-  TenantStoreWorkspacePage,
 } from './pages/Tenant';
 import { CustomersPage, ProductsPage, SuppliersPage } from './pages/Catalog';
+import { PosPage, ReceiptPage, ReceivablesPage, StockPage, StoreHomePage, StoreLayout } from './pages/Store';
 
 function NotFoundPage() {
   return (
@@ -33,7 +33,13 @@ export default function App() {
         <Route path="tenants/:tenantId/workspace" element={<TenantLayout mode="platform" />}>
           <Route index element={<TenantHomePage />} />
           <Route path="stores" element={<StoresPage />} />
-          <Route path="stores/:storeId" element={<TenantStoreWorkspacePage />} />
+          <Route path="stores/:storeId" element={<StoreLayout />}>
+            <Route index element={<StoreHomePage />} />
+            <Route path="stock" element={<StockPage />} />
+            <Route path="pos" element={<PosPage />} />
+            <Route path="sales/:saleId" element={<ReceiptPage />} />
+            <Route path="receivables" element={<ReceivablesPage />} />
+          </Route>
           <Route path="profiles" element={<ProfilesPage />} />
           <Route path="accounts" element={<AccountsPage />} />
           <Route path="products" element={<ProductsPage />} />
@@ -44,7 +50,13 @@ export default function App() {
       <Route path="/app" element={<TenantLayout />}>
         <Route index element={<TenantHomePage />} />
         <Route path="stores" element={<StoresPage />} />
-        <Route path="stores/:storeId" element={<TenantStoreWorkspacePage />} />
+        <Route path="stores/:storeId" element={<StoreLayout />}>
+          <Route index element={<StoreHomePage />} />
+          <Route path="stock" element={<StockPage />} />
+          <Route path="pos" element={<PosPage />} />
+          <Route path="sales/:saleId" element={<ReceiptPage />} />
+          <Route path="receivables" element={<ReceivablesPage />} />
+        </Route>
         <Route path="profiles" element={<ProfilesPage />} />
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="products" element={<ProductsPage />} />

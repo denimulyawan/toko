@@ -148,20 +148,6 @@ export function TenantHomePage() {
   );
 }
 
-export function TenantStoreWorkspacePage() {
-  const { session, basePath } = useTenantCtx();
-  const { storeId } = useParams();
-  const store = session.stores.find((item) => item.id === storeId);
-  if (!store) return <ErrorBox>Toko tidak ditemukan atau tidak termasuk akses profil Anda.</ErrorBox>;
-  return (
-    <>
-      <PageTitle>{store.name}</PageTitle>
-      <p><Link to={basePath}>← Kembali ke Ruang Manajemen Tenant</Link></p>
-      <div className="info">Ruang Toko — {store.code}. Modul stok, kasir/penjualan, piutang, pembelian, dan laporan toko ditambahkan pada tahap implementasi berikutnya.</div>
-    </>
-  );
-}
-
 // ---------------------------------------------------------------- Stores
 
 type StoreForm = { code: string; name: string; address: string; phone: string };
