@@ -261,7 +261,7 @@ export function StoresPage() {
                 {(store.isActive ? canArchive : canManage) && (
                   <button type="button" disabled={busy} onClick={() => toggleActive(store)}>{store.isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>
                 )}{' '}
-                {canDelete && <button type="button" disabled={busy} onClick={() => removeStore(store)}>Hapus</button>}
+                {canDelete && <button type="button" className="danger" disabled={busy} onClick={() => removeStore(store)}>Hapus</button>}
               </td>
             </tr>
           ))}
@@ -411,7 +411,7 @@ export function ProfilesPage() {
                 {canManage && profile.id !== session.user.profileId && (
                   <>
                     <button type="button" onClick={() => { reset(); setEditingId(profile.id); setForm({ name: profile.name, permissionCodes: [...profile.permissions], allStores: profile.allStores, storeIds: [...profile.storeIds] }); window.scrollTo(0, 0); }}>Ubah</button>{' '}
-                    <button type="button" disabled={busy} onClick={() => removeProfile(profile)}>Hapus</button>
+                    <button type="button" className="danger" disabled={busy} onClick={() => removeProfile(profile)}>Hapus</button>
                   </>
                 )}
               </td>
@@ -549,7 +549,7 @@ export function AccountsPage() {
                     </>
                   )}{' '}
                   {!isSelf && canDelete && (
-                    <button type="button" disabled={busy} onClick={() => removeAccount(account)}>Hapus</button>
+                    <button type="button" className="danger" disabled={busy} onClick={() => removeAccount(account)}>Hapus</button>
                   )}
                   {isSelf && <span className="muted">—</span>}
                 </td>

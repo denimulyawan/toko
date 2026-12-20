@@ -432,7 +432,7 @@ export function PosPage() {
                       <td>{formatQty(row.qtyMilli)} {row.unit.name}</td>
                       <td className="num">{formatRupiah(row.unitPrice)}</td>
                       <td className="num">{formatRupiah(row.lineTotal)}</td>
-                      <td><button type="button" onClick={() => removeLine(row.productId)}>Hapus</button></td>
+                      <td><button type="button" className="danger" onClick={() => removeLine(row.productId)}>Hapus</button></td>
                     </tr>
                   ))}
                 </tbody>

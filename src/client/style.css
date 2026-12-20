@@ -89,6 +89,36 @@ textarea {
 
 button {
   cursor: pointer;
+  background: #fff;
+  color: #000;
+  border: 1px solid #000;
+}
+
+button[type="submit"] {
+  background: #000;
+  color: #fff;
+  font-weight: 600;
+}
+
+button[type="submit"]:disabled {
+  opacity: 0.5;
+}
+
+button.danger {
+  background: #eee;
+  font-weight: 700;
+}
+
+button:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.form-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .button-link {

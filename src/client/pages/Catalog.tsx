@@ -264,11 +264,11 @@ export function ProductsPage() {
                 {form.units.length > 1 && <button type="button" onClick={() => removeUnit(index)}>Hapus Satuan</button>}
               </fieldset>
             ))}
-            <p>
-              <button type="button" onClick={addUnit}>Tambah Satuan</button>{' '}
+            <p><button type="button" onClick={addUnit}>+ Tambah satuan jual lain</button></p>
+            <div className="form-actions">
               <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Tambah Barang'}</button>{' '}
               {editingId && <button type="button" onClick={reset}>Batal</button>}
-            </p>
+            </div>
           </form>
         </fieldset>
       )}
@@ -296,7 +296,7 @@ export function ProductsPage() {
                   {canManage && (
                     <button type="button" onClick={() => { setEditingId(product.id); setForm(productToForm(product)); setError(null); setMessage(null); window.scrollTo(0, 0); }}>Ubah</button>
                   )}{' '}
-                  {canDelete && <button type="button" disabled={busy} onClick={() => removeProduct(product)}>Hapus</button>}
+                  {canDelete && <button type="button" className="danger" disabled={busy} onClick={() => removeProduct(product)}>Hapus</button>}
                 </td>
               </tr>
             ))}
@@ -423,7 +423,7 @@ export function CustomersPage() {
                   {canManage && (
                     <>
                       <button type="button" onClick={() => { setEditingId(customer.id); setForm({ name: customer.name, phone: customer.phone ?? '', address: customer.address ?? '', priceLevel: customer.priceLevel, creditLimit: String(customer.creditLimit), creditTermDays: String(customer.creditTermDays), isActive: customer.isActive }); setError(null); setMessage(null); window.scrollTo(0, 0); }}>Ubah</button>{' '}
-                      <button type="button" disabled={busy} onClick={() => removeCustomer(customer)}>Hapus</button>
+                      <button type="button" className="danger" disabled={busy} onClick={() => removeCustomer(customer)}>Hapus</button>
                     </>
                   )}
                 </td>
@@ -529,7 +529,7 @@ export function SuppliersPage() {
                   {canManage && (
                     <>
                       <button type="button" onClick={() => { setEditingId(supplier.id); setForm({ name: supplier.name, phone: supplier.phone ?? '', address: supplier.address ?? '', notes: supplier.notes ?? '', isActive: supplier.isActive }); setError(null); setMessage(null); window.scrollTo(0, 0); }}>Ubah</button>{' '}
-                      <button type="button" disabled={busy} onClick={() => removeSupplier(supplier)}>Hapus</button>
+                      <button type="button" className="danger" disabled={busy} onClick={() => removeSupplier(supplier)}>Hapus</button>
                     </>
                   )}
                 </td>

@@ -201,10 +201,10 @@ export function PurchasesPage() {
                 </fieldset>
               );
             })}
-            <p>
-              <button type="button" onClick={() => setRows((current) => [...current, { productId: '', unitId: '', qty: '', unitCost: '' }])}>Tambah Baris</button>{' '}
+            <p><button type="button" onClick={() => setRows((current) => [...current, { productId: '', unitId: '', qty: '', unitCost: '' }])}>+ Tambah baris barang</button></p>
+            <div className="form-actions">
               <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan Pesanan Pembelian'}</button>
-            </p>
+            </div>
           </form>
         </fieldset>
       )}
