@@ -13,6 +13,7 @@ Dokumen ini menggantikan [Rancangan Teknis Demo Pertama](rancangan-teknis-demo-1
   - **TENANT_01 … TENANT_09** (D1) untuk data operasional setiap tenant. Satu tenant satu database.
 - Produk, harga, pelanggan, pemasok, dan piutang pelanggan berlaku satu tenant. Stok, penjualan, pembelian, kas, dan laporan toko berlaku per toko.
 - Tidak ada Vercel. Tidak ada layanan berbayar pada tahap gratis. Pengiriman email nyata dan Google OAuth disiapkan untuk produksi setelah akun/domain tersedia.
+- Lampiran bukti (foto/PDF) disimpan di R2 privat dan diakses lewat tautan sementara; database hanya menyimpan metadata dan referensi dokumen. R2 diaktifkan saat layanan lampiran tersedia.
 - ID internal berupa UUID. Waktu disimpan ISO UTC; tanggal bisnis dan tampilan memakai Asia/Jakarta. Uang memakai bilangan bulat Rupiah; kuantitas memakai bilangan bulat per seribu.
 
 ## 2. Rute aplikasi
@@ -44,6 +45,8 @@ Konteks tenant dan toko selalu ditentukan server dari sesi dan `storeId` yang di
 - Kata sandi di-hash dengan PBKDF2-HMAC-SHA256 dan salt acak per akun melalui Web Crypto. Iterasi diukur tetap di bawah batas CPU paket gratis.
 - Sesi: token acak ≥ 256 bit, hanya hash-nya disimpan di `auth_sessions` pada PLATFORM_DB; cookie `toko_session` bersifat HttpOnly, Secure di HTTPS, SameSite=Lax, berlaku 12 jam.
 - Logout, penghapusan akun, penonaktifan akun, reset kata sandi, dan perubahan status tenant mencabut sesi terkait.
+- Akun baru berstatus **menunggu aktivasi**. Aktivasi terjadi lewat tautan email atau, untuk akun yang diundang, lewat login Google pertama dengan email terverifikasi yang sama. Akun yang dinonaktifkan/dihapus tidak dapat login.
+- Pengguna dapat memilih keluar dari semua perangkat; seluruh sesi milik akunnya dicabut.
 
 ### Aktivasi dan reset kata sandi
 
@@ -57,6 +60,7 @@ Konteks tenant dan toko selalu ditentukan server dari sesi dan `storeId` yang di
 - OAuth 2.0 Authorization Code + PKCE. Callback: `/api/auth/google/callback`. State dan nonce diverifikasi; ID token diverifikasi (tanda tangan, issuer, audience, masa berlaku, `email_verified`).
 - Akun harus sudah dibuat lebih dulu dengan email yang sama. Email Google belum terdaftar langsung ditolak; tidak ada pembuatan akun dari Google.
 - Identitas Google disimpan di `oauth_identities` berdasarkan `sub` dan terhubung ke akun. Jika email akun berubah, tautan `sub` tetap menjadi penghubung.
+- Login Google pertama dengan email terverifikasi yang sama mengaktifkan akun berstatus menunggu aktivasi.
 - Secret OAuth hanya di secret Cloudflare, tidak pernah di repository.
 
 ### 2FA opsional
@@ -83,9 +87,13 @@ Konteks tenant dan toko selalu ditentukan server dari sesi dan `storeId` yang di
 - `stores` — toko/outlet, alamat, telepon, status aktif.
 - `users` — akun tenant: email, nama, password_hash (boleh kosong untuk akun Google saja), profile_id, aktif/nonaktif, waktu dibuat.
 - `profiles` — nama profil tenant, daftar izin, `all_stores`, `created_at`; `profile_stores` untuk toko tertentu.
-- `products`, `product_categories`, `units`, `product_prices` — katalog dan harga tingkat eceran/grosir/proyek; harga toko dan harga khusus pelanggan.
+- `products`, `product_categories`, `units`, `product_units` — katalog; setiap barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual dengan faktor konversi. Barang dapat bertipe barang (stok) atau jasa (tanpa stok).
+- `product_prices` — harga per satuan jual dan tingkat eceran/grosir/proyek, harga toko, serta harga khusus pelanggan.
 - `customers`, `suppliers` — data bersama tenant.
 - `store_stocks`, `stock_movements` — saldo per toko dan buku mutasi stok.
+- `attachments` — metadata lampiran bukti (pembayaran, retur, opname, pembelian); berkasnya di R2.
+- `collection_followups` — penugasan penagihan, catatan kunjungan, janji bayar, dan tanggal tindak lanjut.
+- `period_closes` — periode yang ditutup per tenant beserta pelaku dan waktunya.
 - `sales`, `sale_items`, `sale_returns`, `sale_return_items` — penjualan dan retur.
 - `receivables` dapat berupa saldo dari `sales` + `payments`; pembayaran pelanggan disimpan di `customer_payments` dengan alokasi ke nota (`payment_allocations`) agar bisa dibayar di toko mana pun.
 - `purchases`, `purchase_items`, `purchase_receipts`, `purchase_receipt_items`, `purchase_returns`, `supplier_payments`.
@@ -105,6 +113,7 @@ Konteks tenant dan toko selalu ditentukan server dari sesi dan `storeId` yang di
 - Akun pembuat permanen (`is_creator`) tidak dapat dihapus, diturunkan, atau kehilangan izin. Ia melewati seluruh pemeriksaan izin, termasuk untuk masuk dan mengubah data tenant.
 - Akun platform lain dengan izin `platform.tenant_data.view`/`.edit` dapat membuka area tenant dalam mode platform. Pada mode itu berlaku izin platform tersebut; tindakan tercatat di audit.
 - Setiap akun tenant dapat dinonaktifkan oleh akun lain yang berizin; akun yang dinonaktifkan tidak bisa login dan sesinya dicabut.
+- Tenant berstatus ditangguhkan tidak dapat diakses akun-akunnya dan seluruh sesi tenant itu dicabut; data tetap tersimpan dan dapat diaktifkan kembali oleh akun platform berizin.
 
 ## 7. Multi-toko dan penyajian data
 

@@ -82,6 +82,7 @@ Akun tidak dapat mengubah profilnya sendiri, tidak dapat menghapus dirinya sendi
 | `tenant.reports.consolidated.view` | Melihat laporan gabungan toko yang diizinkan |
 | `tenant.reports.export` | Mengekspor laporan |
 | `tenant.audit.view` | Melihat audit log tenant |
+| `tenant.periods.manage` | Menutup dan membuka kembali periode pembukuan tenant dengan alasan |
 
 ## C. Izin operasional toko
 
@@ -126,6 +127,7 @@ Izin berikut hanya berlaku pada toko yang tercakup dalam profil.
 |---|---|
 | `store.receivables.view` | Melihat piutang pelanggan |
 | `store.receivables.payment` | Mencatat pembayaran bon pelanggan |
+| `store.receivables.collect` | Menugaskan penagihan, mencatat kunjungan, janji bayar, dan tindak lanjut |
 | `store.cash.view` | Melihat kas, shift, dan mutasi kas toko |
 | `store.cash.shift` | Membuka/menutup shift kasir |
 | `store.cash.manage` | Mengelola kas masuk/keluar dan akun kas toko |

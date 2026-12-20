@@ -27,7 +27,8 @@ Dokumen ini melengkapi [Design Freeze v1.0](design-freeze-v1.md), [Rancangan Tek
 ## 3. Katalog, satuan, harga, pelanggan, pemasok
 
 - Katalog barang, kategori, satuan, pelanggan, dan pemasok berlaku untuk seluruh tenant.
-- Barang memiliki satuan dasar stok, satuan jual, faktor konversi, status aktif, dan kategori opsional. Satu barang untuk demo pertama memakai satu satuan jual; dukungan beberapa satuan jual adalah perluasan tanpa mengubah stok dasar.
+- Barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual. Setiap satuan jual memiliki faktor konversi dan harga per tingkat (eceran/grosir/proyek); stok selalu disimpan dalam satuan dasar.
+- Barang dapat bertipe **barang** (mengurangi/menambah stok) atau **jasa** (tanpa stok, misalnya ongkos angkut, potong kayu, atau jasa pasang).
 - Harga memiliki tingkat eceran, grosir, dan proyek. Urutan pemilihan harga saat penjualan:
   1. harga khusus pelanggan untuk barang tersebut (bila ada);
   2. harga tingkat pelanggan di toko tersebut (bila ada);
@@ -46,6 +47,7 @@ Dokumen ini melengkapi [Design Freeze v1.0](design-freeze-v1.md), [Rancangan Tek
 - Transfer antar-toko: kirim dari toko asal mengurangi stok tersedia dan dicatat sebagai barang dalam perjalanan; penerimaan di toko tujuan menambah stok. Selisih saat penerimaan menjadi penyesuaian beralasan.
 - Stok opname membandingkan saldo sistem dengan hasil hitung fisik; selisih diposting sebagai penyesuaian dengan izin dan alasan.
 - Kartu stok mencatat seluruh mutasi: waktu, dokumen sumber, jenis, jumlah, saldo sesudah, petugas.
+- Setiap barang di setiap toko dapat memiliki stok minimum; bila saldo turun di bawah minimum, muncul notifikasi stok menipis.
 
 ## 5. Penjualan dan kasir
 
@@ -64,6 +66,7 @@ Dokumen ini melengkapi [Design Freeze v1.0](design-freeze-v1.md), [Rancangan Tek
 
 - Piutang adalah milik tenant dan dapat dibayar di toko mana pun dalam tenant. Pembayaran mencatat toko penerima dan akun kas/bank penerima.
 - Pembayaran dapat sebagian atau penuh, dialokasikan ke nota yang dipilih. Kelebihan bayar ditolak pada alur demo pertama.
+- Penagihan dapat ditugaskan kepada akun tertentu: catat kunjungan, hasil penagihan, janji bayar, dan tanggal tindak lanjut. Riwayat penagihan melekat pada piutang pelanggan; hak aksesnya diatur izin `store.receivables.collect`.
 - Pembatalan pembayaran (bila diperlukan) tidak menghapus riwayat; dicatat sebagai pembalikan dengan izin `store.receivables.payment`.
 - Umur piutang dihitung dari tanggal jatuh tempo: belum jatuh tempo, 1–30, 31–60, 61–90, >90 hari. Laporan tersedia per toko dan konsolidasi tenant.
 - Pelanggan dengan bon bisa membayar di toko mana pun; laporan toko mencatat penerimaan di toko tempat pembayaran dicatat.
@@ -102,16 +105,31 @@ Dokumen ini melengkapi [Design Freeze v1.0](design-freeze-v1.md), [Rancangan Tek
 - Ekspor seluruh data tenant tersedia bagi akun berizin.
 - Semua data dan audit log dapat dihapus permanen oleh akun pembuat atau akun platform dengan izin pembersihan. Tidak ada masa pemulihan.
 
-## 12. Pajak dan pembulatan
+## 12. Kunci periode
+
+- Tenant dapat menutup periode pembukuan (misalnya per bulan) dengan izin `tenant.periods.manage`.
+- Setelah periode ditutup, transaksi baru, perubahan, pembatalan, retur, atau pembayaran dengan tanggal bisnis di dalam periode itu ditolak.
+- Membuka kembali periode hanya dapat dilakukan akun berizin dengan alasan; seluruh tindakan tercatat di audit.
+- Tanggal bisnis transaksi mengikuti tanggal toko (Asia/Jakarta) dan tidak boleh berada di periode yang sudah ditutup. Backdate ke periode terbuka hanya dengan izin terkait dan tercatat.
+
+## 13. Lampiran bukti
+
+- Bukti transfer, foto retur, bukti opname, dan dokumen pembelian dapat dilampirkan pada dokumen terkait. Unggah/hapus lampiran mengikuti izin ubah dokumen induknya; lihat mengikuti izin lihat dokumen induknya.
+- Berkas disimpan di R2 privat, tenant-isolated, hanya diakses melalui tautan sementara; database menyimpan metadata (nama, jenis, ukuran, pengunggah, waktu).
+- Jenis berkas yang diterima: gambar dan PDF dengan batas ukuran wajar (10 MB per berkas). Berkas tidak boleh dapat diakses publik.
+- Lampiran mengikuti status dokumentnya dan tidak menjadi pengganti audit log.
+- Bukti serah terima pengiriman berupa tanda tangan/foto tetap ditunda sebagai fitur tersendiri.
+
+## 14. Pajak dan pembulatan
 
 - Pengaturan umum tenant/toko mencakup persentase PPN, harga termasuk/eksklusif PPN, dan pembulatan Rupiah. Nilai pajak ditampilkan terpisah pada nota bila diaktifkan.
 - Perhitungan pajak mengikuti setelan toko saat transaksi. Fitur e-Faktur dan pelaporan pajak resmi ditunda.
 
-## 13. Notifikasi
+## 15. Notifikasi
 
 - Notifikasi dalam aplikasi: stok menipis, bon jatuh tempo, utang pemasok jatuh tempo, perubahan hak akses, dan aktivitas sensitif.
 - Email/WhatsApp pengingat adalah fitur lanjutan; email aktivasi/reset adalah kebutuhan autentikasi yang lebih dahulu.
 
-## 14. Ditunda atau di luar cakupan rilis awal
+## 16. Ditunda atau di luar cakupan rilis awal
 
 Kasir offline, konsinyasi, penawaran proyek, barcode, program loyalitas, integrasi akuntansi, e-Faktur, payment gateway, aplikasi mobile khusus, bukti serah terima dengan tanda tangan/foto, dan alur persetujuan berjenjang. Tindakan sensitif pada rilis awal dikendalikan langsung lewat izin dan audit.
