@@ -1,5 +1,7 @@
 # Rancangan Produk — Baseline Modul
 
+> Catatan: untuk keputusan akun, login, hak akses, dan hubungan tenant–toko, acuan terbaru adalah [Design Freeze v1.0](design-freeze-v1.md). Bagian di dokumen ini yang bertentangan sudah digantikan.
+
 Dokumen ini menjadi acuan fitur aplikasi. Urutan menu dan bentuk tampilan boleh berkembang, tetapi fungsi utama dalam modul-modul ini tidak boleh hilang tanpa keputusan pemilik aplikasi.
 
 ## Keputusan dasar

@@ -83,6 +83,7 @@ npm run test:e2e    # alur browser Edge/Chrome headless; butuh server lokal + da
 
 ## Dokumen
 
+- **[Design Freeze v1.0 — Akun, Hak Akses, dan Multi-Toko](docs/design-freeze-v1.md)** — acuan terbaru untuk login, akun, hak akses, dan multi-toko.
 - [Rancangan produk dan baseline modul](docs/rancangan-produk.md)
 - [Rancangan hosting Cloudflare](docs/rancangan-hosting.md)
 - [Checklist persiapan akun Cloudflare](docs/checklist-cloudflare.md)

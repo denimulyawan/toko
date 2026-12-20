@@ -1,5 +1,7 @@
 # Rancangan Teknis — Demo Pertama
 
+> Catatan: untuk keputusan akun, login, hak akses, dan hubungan tenant–toko, acuan terbaru adalah [Design Freeze v1.0](design-freeze-v1.md). Bagian di dokumen ini yang bertentangan sudah digantikan.
+
 Status: **disetujui sebagai acuan implementasi demo pertama**
 Tanggal: 20 Desember 2026
 

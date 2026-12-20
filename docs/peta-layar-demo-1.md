@@ -1,5 +1,7 @@
 # Peta Layar dan Alur — Demo Pertama
 
+> Catatan: untuk keputusan akun, login, hak akses, dan hubungan tenant–toko, acuan terbaru adalah [Design Freeze v1.0](design-freeze-v1.md). Bagian di dokumen ini yang bertentangan sudah digantikan.
+
 Dokumen ini menjelaskan layar yang dibangun pada demo pertama. Acuan fungsi ada di [rancangan produk](rancangan-produk.md), sedangkan keputusan teknis ada di [rancangan teknis](rancangan-teknis-demo-1.md).
 
 ## Prinsip tampilan
