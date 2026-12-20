@@ -23,6 +23,8 @@ Aplikasi ini adalah sistem pengelolaan toko bangunan multi-tenant. Setiap toko l
 - [Rancangan produk dan baseline modul](docs/rancangan-produk.md)
 - [Rancangan hosting Cloudflare](docs/rancangan-hosting.md)
 - [Checklist persiapan akun Cloudflare](docs/checklist-cloudflare.md)
+- [Rancangan teknis demo pertama](docs/rancangan-teknis-demo-1.md)
+- [Peta layar dan alur demo pertama](docs/peta-layar-demo-1.md)
 
 ## Keputusan hosting
 
@@ -38,6 +40,4 @@ Kebutuhan database ideal untuk **N toko** adalah **N + 1 database**. Paket grati
 
 ## Langkah berikutnya
 
-1. Menyusun rancangan teknis: pilihan teknologi, pembagian database, aturan transaksi, hak akses, dan pengujian isolasi tenant.
-2. Memetakan layar untuk demo pertama.
-3. Menetapkan lingkup demo pertama sebelum mulai menulis kode aplikasi.
+Rancangan teknis dan peta layar demo pertama sudah disusun. Tahap berikutnya adalah membangun fondasi aplikasi sesuai kedua dokumen tersebut, kemudian menguji alur demo dan isolasi tenant sebelum deploy ke Cloudflare.
