@@ -25,6 +25,7 @@ import { isPermissionSubset, isTenantPermission, unknownPermissions } from '../.
 import { normalizeEmail } from '../../shared/domain';
 import { catalogRoutes } from './catalog';
 import { purchasesRoutes } from './purchases';
+import { returnsRoutes } from './returns';
 import { salesRoutes } from './sales';
 import { stockRoutes } from './stock';
 
@@ -543,5 +544,6 @@ tenantRoutes.route('/', catalogRoutes);
 tenantRoutes.route('/', stockRoutes);
 tenantRoutes.route('/', salesRoutes);
 tenantRoutes.route('/', purchasesRoutes);
+tenantRoutes.route('/', returnsRoutes);
 
 // Modul operasional toko ditambahkan pada tahap implementasi berikutnya.

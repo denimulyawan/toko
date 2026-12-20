@@ -509,6 +509,7 @@ type SaleDetail = {
   subtotal: number;
   total: number;
   paidAmount: number;
+  returnedTotal: number;
   remaining: number;
   cashReceived: number | null;
   changeAmount: number;
@@ -519,21 +520,86 @@ type SaleDetail = {
   payments: SalePayment[];
 };
 
+type SaleReturn = {
+  id: string;
+  returnNo: string;
+  saleId: string;
+  returnDate: string;
+  reason: string;
+  total: number;
+  refundAmount: number;
+  customerCreditAmount: number;
+  createdByName: string;
+  createdAt: string;
+  items: { id: string; saleItemId: string; productName: string; unitName: string; qtyMilli: number; unitPrice: number; lineTotal: number; restock: boolean }[];
+};
+
 export function ReceiptPage() {
-  const { store, basePath } = useStoreCtx();
+  const { session, store, basePath } = useStoreCtx();
   const { saleId } = useParams();
   const [sale, setSale] = useState<SaleDetail | null>(null);
+  const [returns, setReturns] = useState<SaleReturn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [returnQty, setReturnQty] = useState<Record<string, string>>({});
+  const [returnRestock, setReturnRestock] = useState<Record<string, boolean>>({});
+  const [returnReason, setReturnReason] = useState('');
+  const [returnKey, setReturnKey] = useState(() => newKey('ret'));
+  const canReturn = can(session.user.permissions, 'store.sales.return');
+
+  async function fetchData() {
+    const [saleData, returnData] = await Promise.all([
+      api<{ sale: SaleDetail }>(`/api/tenant/stores/${store.id}/sales/${saleId}`),
+      api<{ returns: SaleReturn[] }>(`/api/tenant/stores/${store.id}/sales/${saleId}/returns`),
+    ]);
+    setSale(saleData.sale);
+    setReturns(returnData.returns);
+    setError(null);
+  }
 
   useEffect(() => {
     let active = true;
-    api<{ sale: SaleDetail }>(`/api/tenant/stores/${store.id}/sales/${saleId}`)
-      .then((data) => { if (active) setSale(data.sale); })
+    fetchData()
       .catch((err: unknown) => { if (active) setError(errorText(err)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [store.id, saleId]);
+
+  async function submitReturn(event: FormEvent) {
+    event.preventDefault();
+    setError(null); setMessage(null);
+    const items: { saleItemId: string; qtyMilli: number; restock: boolean }[] = [];
+    for (const item of sale?.items ?? []) {
+      const text = returnQty[item.id]?.trim() ?? '';
+      if (!text) continue;
+      const qtyMilli = parseQtyInput(text);
+      if (!qtyMilli) { setError(`Jumlah retur ${item.productName} tidak valid.`); return; }
+      items.push({ saleItemId: item.id, qtyMilli, restock: returnRestock[item.id] !== false });
+    }
+    if (items.length === 0) { setError('Isi jumlah retur untuk minimal satu barang.'); return; }
+    if (!returnReason.trim()) { setError('Alasan retur wajib diisi.'); return; }
+    setBusy(true);
+    try {
+      const result = await api<{ return: SaleReturn }>(`/api/tenant/stores/${store.id}/sales/${saleId}/returns`, {
+        method: 'POST', body: { idempotencyKey: returnKey, reason: returnReason.trim(), items },
+      });
+      const ret = result.return;
+      let info = `Retur ${ret.returnNo} tersimpan.`;
+      if (ret.refundAmount > 0) info += ` Pengurang kas: ${formatRupiah(ret.refundAmount)}.`;
+      if (ret.customerCreditAmount > 0) info += ` Kelebihan retur ${formatRupiah(ret.customerCreditAmount)} menjadi kredit pelanggan.`;
+      setMessage(info);
+      setReturnQty({}); setReturnRestock({}); setReturnReason(''); setReturnKey(newKey('ret'));
+      await fetchData();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  const returnedByItem = new Map<string, number>();
+  for (const ret of returns) {
+    for (const item of ret.items) returnedByItem.set(item.saleItemId, (returnedByItem.get(item.saleItemId) ?? 0) + item.qtyMilli);
+  }
 
   if (loading) return <Loading />;
   if (error) return <ErrorBox>{error}</ErrorBox>;
@@ -548,6 +614,8 @@ export function ReceiptPage() {
         </p>
       </div>
       <PageTitle>Nota {sale.invoiceNo}</PageTitle>
+      {sale.status === 'voided' && <div className="info">Nota ini sudah dibatalkan.</div>}
+      {message && <div className="success no-print">{message}</div>}
       <p>
         <strong>{sale.storeName}</strong><br />
         Waktu: {formatDateTime(sale.createdAt)}<br />
@@ -571,6 +639,7 @@ export function ReceiptPage() {
       <table>
         <tbody>
           <tr><th>Total</th><td className="num">{formatRupiah(sale.total)}</td></tr>
+          {sale.returnedTotal > 0 && <tr><th>Nilai retur</th><td className="num">{formatRupiah(sale.returnedTotal)}</td></tr>}
           <tr><th>Sudah dibayar / DP</th><td className="num">{formatRupiah(sale.paidAmount)}</td></tr>
           {sale.saleType === 'cash' ? (
             <>
@@ -599,8 +668,51 @@ export function ReceiptPage() {
           </table>
         </>
       )}
+      {returns.length > 0 && (
+        <>
+          <h2>Riwayat Retur</h2>
+          {returns.map((ret) => (
+            <div key={ret.id}>
+              <p><strong>{ret.returnNo}</strong> — {formatDateTime(ret.createdAt)} oleh {ret.createdByName} — {ret.reason}</p>
+              <ul>
+                {ret.items.map((item) => (
+                  <li key={item.id}>{item.productName}: {formatQty(item.qtyMilli)} {item.unitName} × {formatRupiah(item.unitPrice)} = {formatRupiah(item.lineTotal)} {item.restock ? '(kembali ke stok)' : '(tidak kembali ke stok)'}</li>
+                ))}
+              </ul>
+              <p>
+                Nilai retur: {formatRupiah(ret.total)}
+                {ret.refundAmount > 0 ? ` · Pengurang kas: ${formatRupiah(ret.refundAmount)}` : ''}
+                {ret.customerCreditAmount > 0 ? ` · Kredit pelanggan: ${formatRupiah(ret.customerCreditAmount)}` : ''}
+              </p>
+            </div>
+          ))}
+        </>
+      )}
       {sale.saleType === 'credit' && sale.remaining > 0 && (
         <p className="no-print"><Link to={`${basePath}/stores/${store.id}/receivables`}>Catat pembayaran di menu Piutang</Link></p>
+      )}
+      {canReturn && sale.status === 'posted' && sale.returnedTotal < sale.total && (
+        <fieldset className="no-print">
+          <legend>Retur Penjualan</legend>
+          <p className="muted">Kuantitas retur tidak boleh melebihi jumlah terjual dikurangi retur sebelumnya. Barang yang ditandai tidak kembali ke stok dianggap rusak. Nilai memakai harga satuan saat nota.</p>
+          <form onSubmit={submitReturn}>
+            {sale.items.filter((item) => item.qtyMilli > (returnedByItem.get(item.id) ?? 0)).map((item) => (
+              <div key={item.id}>
+                <strong>{item.productName}</strong> ({item.unitName}) — tersisa {formatQty(item.qtyMilli - (returnedByItem.get(item.id) ?? 0))} {item.unitName} yang dapat diretur{' '}
+                <Field label={`Jumlah retur ${item.productName}`}>
+                  <input type="number" min="0.001" step="0.001" value={returnQty[item.id] ?? ''} onChange={(e) => setReturnQty((current) => ({ ...current, [item.id]: e.target.value }))} />
+                </Field>{' '}
+                {item.baseUnit && (
+                  <label>
+                    <input type="checkbox" checked={returnRestock[item.id] !== false} onChange={(e) => setReturnRestock((current) => ({ ...current, [item.id]: e.target.checked }))} /> Kembalikan ke stok
+                  </label>
+                )}
+              </div>
+            ))}
+            <Field label="Alasan retur"><input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required maxLength={500} /></Field>{' '}
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Retur Penjualan'}</button>
+          </form>
+        </fieldset>
       )}
     </>
   );

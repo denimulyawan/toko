@@ -13,6 +13,7 @@ import {
   formatQty,
   isValidDateOnly,
   jakartaDateString,
+  roundHalfUpDiv,
 } from '../../shared/domain';
 
 function auditType(access: TenantAccess): 'user' | 'platform' {
@@ -36,6 +37,7 @@ type SaleRow = {
   subtotal: number;
   total: number;
   paid_amount: number;
+  returned_total: number;
   cash_received: number | null;
   change_amount: number;
   due_date: string | null;
@@ -55,6 +57,8 @@ type SaleItemRow = {
   qty_base_milli: number;
   unit_price: number;
   line_total: number;
+  unit_cost_milli: number;
+  cogs_total: number;
   created_at: string;
 };
 type PaymentRow = {
@@ -89,7 +93,7 @@ type CustomerRow = {
 
 const SALE_SELECT = `SELECT s.id, s.invoice_no, s.store_id, st.code AS store_code, st.name AS store_name,
   s.cashier_id, s.cashier_name, s.customer_id, c.name AS customer_name, s.sale_type,
-  s.subtotal, s.total, s.paid_amount, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
+  s.subtotal, s.total, s.paid_amount, s.returned_total, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
   FROM sales s JOIN stores st ON st.id = s.store_id LEFT JOIN customers c ON c.id = s.customer_id`;
 
 function mapSale(row: SaleRow, items?: SaleItemRow[], payments?: PaymentRow[]) {
@@ -107,7 +111,8 @@ function mapSale(row: SaleRow, items?: SaleItemRow[], payments?: PaymentRow[]) {
     subtotal: row.subtotal,
     total: row.total,
     paidAmount: row.paid_amount,
-    remaining: row.total - row.paid_amount,
+    returnedTotal: row.returned_total,
+    remaining: Math.max(0, row.total - row.returned_total - row.paid_amount),
     cashReceived: row.cash_received,
     changeAmount: row.change_amount,
     dueDate: row.due_date,
@@ -260,6 +265,8 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
     qtyBaseMilli: number;
     lineTotal: number;
     unitPrice: number;
+    unitCostMilli: number;
+    cogsTotal: number;
   }[] = [];
   for (const item of body.items) {
     const unit = await one<ProductUnitRow>(
@@ -279,7 +286,7 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
     } catch (error) {
       throw new AppError(400, 'ITEM_INVALID', error instanceof Error ? error.message : 'Item penjualan tidak valid.');
     }
-    calculated.push({ productId: unit.product_id, unit, qtyMilli: item.qtyMilli, qtyBaseMilli: line.qtyBaseMilli, lineTotal: line.lineTotal, unitPrice });
+    calculated.push({ productId: unit.product_id, unit, qtyMilli: item.qtyMilli, qtyBaseMilli: line.qtyBaseMilli, lineTotal: line.lineTotal, unitPrice, unitCostMilli: 0, cogsTotal: 0 });
   }
   const total = calculated.reduce((sum, item) => sum + item.lineTotal, 0);
   if (total > MAX_PRICE) throw new AppError(400, 'TOTAL_TOO_LARGE', 'Nilai transaksi melebihi batas yang didukung.');
@@ -287,11 +294,13 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
   const canNegative = access.permissions.has('store.stock.allow_negative');
   for (const item of calculated) {
     if (item.unit.item_type !== 'goods') continue;
-    const stock = await one<{ qty_milli: number }>(access.db, 'SELECT qty_milli FROM store_stocks WHERE store_id = ? AND product_id = ?', store.id, item.productId);
+    const stock = await one<{ qty_milli: number; avg_cost_milli: number }>(access.db, 'SELECT qty_milli, avg_cost_milli FROM store_stocks WHERE store_id = ? AND product_id = ?', store.id, item.productId);
     const available = stock?.qty_milli ?? 0;
     if (item.qtyBaseMilli > available && !canNegative) {
       throw new AppError(409, 'STOCK_INSUFFICIENT', `Stok ${item.unit.product_name} di ${store.name} tidak cukup. Tersedia ${formatQty(available)} ${item.unit.base_unit ?? ''}, dibutuhkan ${formatQty(item.qtyBaseMilli)} ${item.unit.base_unit ?? ''}.`);
     }
+    item.unitCostMilli = stock?.avg_cost_milli ?? 0;
+    item.cogsTotal = Number(roundHalfUpDiv(BigInt(item.qtyBaseMilli) * BigInt(item.unitCostMilli), 1_000_000n));
   }
 
   let paidAmount = 0;
@@ -310,7 +319,7 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
     if (customer && customer.credit_limit > 0) {
       const outstandingRow = await one<{ total: number }>(
         access.db,
-        "SELECT COALESCE(SUM(total - paid_amount), 0) AS total FROM sales WHERE customer_id = ? AND sale_type = 'credit' AND status = 'posted' AND total > paid_amount",
+        "SELECT COALESCE(SUM(total - returned_total - paid_amount), 0) AS total FROM sales WHERE customer_id = ? AND sale_type = 'credit' AND status = 'posted' AND total > returned_total + paid_amount",
         customer.id,
       );
       const outstanding = outstandingRow?.total ?? 0;
@@ -353,10 +362,10 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
       access.db
         .prepare(
           `INSERT INTO sale_items (id, sale_id, product_id, product_unit_id, product_name, sku, unit_name, base_unit,
-             conversion_factor_milli, qty_milli, qty_base_milli, unit_price, line_total, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             conversion_factor_milli, qty_milli, qty_base_milli, unit_price, line_total, unit_cost_milli, cogs_total, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(uuid(), saleId, item.productId, item.unit.unit_id, item.unit.product_name, item.unit.sku, item.unit.unit_name, item.unit.base_unit, item.unit.conversion_factor_milli, item.qtyMilli, item.qtyBaseMilli, item.unitPrice, item.lineTotal, now),
+        .bind(uuid(), saleId, item.productId, item.unit.unit_id, item.unit.product_name, item.unit.sku, item.unit.unit_name, item.unit.base_unit, item.unit.conversion_factor_milli, item.qtyMilli, item.qtyBaseMilli, item.unitPrice, item.lineTotal, item.unitCostMilli, item.cogsTotal, now),
     );
     if (item.unit.item_type === 'goods') {
       statements.push(
@@ -423,9 +432,9 @@ salesRoutes.get('/stores/:storeId/receivables', async (c) => {
     access.db,
     `SELECT s.id, s.invoice_no, s.store_id, st.code AS store_code, st.name AS store_name,
             s.cashier_id, s.cashier_name, s.customer_id, c.name AS customer_name, c.phone AS customer_phone,
-            s.sale_type, s.subtotal, s.total, s.paid_amount, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
+            s.sale_type, s.subtotal, s.total, s.paid_amount, s.returned_total, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
      FROM sales s JOIN stores st ON st.id = s.store_id JOIN customers c ON c.id = s.customer_id
-     WHERE s.sale_type = 'credit' AND s.status = 'posted' AND s.total > s.paid_amount
+     WHERE s.sale_type = 'credit' AND s.status = 'posted' AND s.total > s.paid_amount + s.returned_total
      ORDER BY s.due_date ASC, s.created_at ASC`,
   );
   const today = jakartaDateString();
@@ -433,7 +442,7 @@ salesRoutes.get('/stores/:storeId/receivables', async (c) => {
     receivables: rows.map((row) => ({
       ...mapSale(row),
       customerPhone: row.customer_phone,
-      statusLabel: row.due_date !== null && row.due_date < today ? 'overdue' : row.paid_amount > 0 ? 'partial' : 'unpaid',
+      statusLabel: row.due_date !== null && row.due_date < today ? 'overdue' : row.paid_amount > 0 || row.returned_total > 0 ? 'partial' : 'unpaid',
     })),
   });
 });
@@ -462,7 +471,7 @@ salesRoutes.post('/stores/:storeId/sales/:saleId/payments', async (c) => {
   if (sale.sale_type !== 'credit') throw new AppError(400, 'NOT_CREDIT_SALE', 'Pembayaran hanya berlaku untuk penjualan bon.');
   if (sale.status !== 'posted') throw new AppError(409, 'SALE_NOT_PAYABLE', 'Nota ini tidak dapat dibayar.');
   if (!sale.customer_id) throw new AppError(400, 'CUSTOMER_REQUIRED', 'Nota bon tidak memiliki pelanggan.');
-  const remaining = sale.total - sale.paid_amount;
+  const remaining = Math.max(0, sale.total - sale.returned_total - sale.paid_amount);
   if (remaining <= 0) throw new AppError(409, 'SALE_ALREADY_PAID', 'Bon ini sudah lunas.');
   if (body.amount > remaining) throw new AppError(400, 'PAYMENT_EXCEEDS_REMAINING', `Nominal melebihi sisa bon sebesar ${remaining}.`);
   const paymentId = uuid();
