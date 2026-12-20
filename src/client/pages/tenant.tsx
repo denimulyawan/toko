@@ -1,253 +1,525 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import type { ReportSummary, TenantUser } from '../../shared/api';
-import { formatDateOnly, formatDateTime, formatRupiah } from '../../shared/domain';
-import { api, errorText, isUnauthorized, useAsync } from '../lib/api';
-import { ErrorBox, Field, Loading, PageTitle, roleLabel } from '../components';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import type { Session, SessionStore, SessionTenant, TenantAccount, TenantProfile } from '../types';
+import { can } from '../types';
+import { TENANT_PERMISSIONS, type PermissionDefinition } from '../../shared/permissions';
+import { api, errorText, isUnauthorized } from '../lib/api';
+import { ErrorBox, Field, Loading, PageTitle } from '../components';
 
-export type TenantContext = {
-  slug: string;
-  user: TenantUser;
-  tenantName: string;
-  reloadSession: () => void;
-};
+type TenantContext = { session: SessionTenant; reloadSession: () => Promise<void> };
+function useTenantCtx() { return useOutletContext<TenantContext>(); }
 
-export function useTenantContext(): TenantContext {
-  return useOutletContext<TenantContext>();
+export function TenantLayout() {
+  const navigate = useNavigate();
+  const [session, setSession] = useState<SessionTenant | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function reloadSession() {
+    try {
+      const data = await api<Session>('/api/auth/me');
+      if (data.area !== 'tenant') {
+        navigate(data.area === 'platform' ? '/platform' : '/', { replace: true });
+        return;
+      }
+      setSession(data);
+      setError(null);
+    } catch (err) {
+      if (isUnauthorized(err)) navigate('/', { replace: true });
+      else setError(errorText(err));
+    }
+  }
+
+  useEffect(() => { void reloadSession(); }, []);
+
+  async function logout() {
+    try { await api('/api/auth/logout', { method: 'POST' }); } finally { navigate('/'); }
+  }
+
+  if (error) return <main><ErrorBox>{error}</ErrorBox></main>;
+  if (!session) return <main><Loading /></main>;
+  const p = session.user.permissions;
+  const canStores = can(p, 'tenant.stores.view') || can(p, 'tenant.stores.create') || can(p, 'tenant.stores.manage');
+  const canAccounts = can(p, 'tenant.accounts.view');
+  const canProfiles = can(p, 'tenant.profiles.view');
+  return (
+    <main>
+      <p>
+        <strong>{session.tenant.name}</strong> — {session.user.name} ({session.user.profileName}){' '}
+        <button type="button" onClick={logout}>Keluar</button>
+      </p>
+      <nav>
+        <NavLink to="/app" end>Manajemen</NavLink>
+        {canStores && <NavLink to="/app/stores">Toko</NavLink>}
+        {canProfiles && <NavLink to="/app/profiles">Profil Izin</NavLink>}
+        {canAccounts && <NavLink to="/app/accounts">Akun</NavLink>}
+      </nav>
+      <Outlet context={{ session, reloadSession } satisfies TenantContext} />
+    </main>
+  );
 }
 
-export function TenantLoginPage() {
-  const { slug = '' } = useParams();
-  const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
+export function TenantHomePage() {
+  const { session } = useTenantCtx();
+  const p = session.user.permissions;
+  const activeStores = session.stores.filter((s) => s.isActive);
+  return (
+    <>
+      <PageTitle>Ruang Manajemen Tenant</PageTitle>
+      <p>
+        Selamat datang, {session.user.name}. Profil Anda: <strong>{session.user.profileName}</strong>.
+        {session.user.storeIds !== 'all' && ' Akses toko Anda dibatasi oleh profil.'}
+      </p>
+      <h2>Pilih Toko</h2>
+      {session.stores.length === 0 ? (
+        <p>
+          Belum ada toko yang dapat Anda masuki.
+          {can(p, 'tenant.stores.create') ? ' Buat toko pertama di menu Toko.' : ' Hubungi akun yang berizin membuat toko.'}
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr><th>Kode</th><th>Nama toko</th><th>Alamat</th><th>Status</th><th>Aksi</th></tr>
+          </thead>
+          <tbody>
+            {session.stores.map((store) => (
+              <tr key={store.id}>
+                <td>{store.code}</td>
+                <td>{store.name}</td>
+                <td>{store.address ?? '-'}</td>
+                <td>{store.isActive ? 'Aktif' : 'Nonaktif'}</td>
+                <td>
+                  {store.isActive
+                    ? <Link to={`/app/stores/${store.id}`}>Masuk Toko</Link>
+                    : <span className="muted">Toko nonaktif</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h2>Menu Manajemen</h2>
+      <ul>
+        {can(p, 'tenant.stores.view') || can(p, 'tenant.stores.create') ? <li><Link to="/app/stores">Kelola Toko</Link></li> : null}
+        {can(p, 'tenant.profiles.view') ? <li><Link to="/app/profiles">Profil Hak Akses</Link></li> : null}
+        {can(p, 'tenant.accounts.view') ? <li><Link to="/app/accounts">Akun Tenant</Link></li> : null}
+      </ul>
+      <p className="muted">
+        Modul katalog, stok, kasir, pembelian, dan laporan sedang dibangun bertahap di atas fondasi ini.
+        {activeStores.length === 0 && session.stores.length > 0 ? ' Belum ada toko aktif.' : ''}
+      </p>
+    </>
+  );
+}
+
+export function TenantStoreWorkspacePage() {
+  const { session } = useTenantCtx();
+  const { storeId } = useParams();
+  const store = session.stores.find((item) => item.id === storeId);
+  if (!store) return <ErrorBox>Toko tidak ditemukan atau tidak termasuk akses profil Anda.</ErrorBox>;
+  return (
+    <>
+      <PageTitle>{store.name}</PageTitle>
+      <p><Link to="/app">← Kembali ke Ruang Manajemen Tenant</Link></p>
+      <div className="info">Ruang Toko — {store.code}. Modul operasional toko (katalog, stok, kasir, pembelian, laporan) ditambahkan pada tahap implementasi berikutnya.</div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Stores
+
+type StoreForm = { code: string; name: string; address: string; phone: string };
+const emptyStoreForm: StoreForm = { code: '', name: '', address: '', phone: '' };
+
+export function StoresPage() {
+  const { session, reloadSession } = useTenantCtx();
+  const p = session.user.permissions;
+  const [stores, setStores] = useState<SessionStore[]>([]);
+  const [form, setForm] = useState<StoreForm>(emptyStoreForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const canCreate = can(p, 'tenant.stores.create');
+  const canManage = can(p, 'tenant.stores.manage');
+  const canArchive = can(p, 'tenant.stores.archive');
+  const canDelete = can(p, 'tenant.stores.delete');
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api<{ stores: SessionStore[] }>('/api/tenant/stores');
+      setStores(data.stores);
+    } catch (err) { setError(errorText(err)); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, []);
+
+  function reset() { setForm(emptyStoreForm); setEditingId(null); }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
-    setError(null);
+    setBusy(true); setError(null); setMessage(null);
     try {
-      const data = await api<{ user: TenantUser }>(`/api/t/${encodeURIComponent(slug)}/auth/login`, {
-        method: 'POST',
-        body: { email, password },
-      });
-      navigate(data.user.role === 'cashier' ? `/t/${slug}/pos` : `/t/${slug}`);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+      const body = { code: form.code, name: form.name, address: form.address.trim() || null, phone: form.phone.trim() || null };
+      if (editingId) {
+        await api(`/api/tenant/stores/${editingId}`, { method: 'PATCH', body });
+        setMessage('Toko berhasil diubah.');
+      } else {
+        await api('/api/tenant/stores', { method: 'POST', body });
+        setMessage('Toko berhasil ditambahkan.');
+      }
+      reset();
+      await load();
+      await reloadSession();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
   }
 
-  return (
-    <main>
-      <PageTitle>Masuk Toko: {slug}</PageTitle>
-      <ErrorBox>{error}</ErrorBox>
-      <form onSubmit={submit}>
-        <Field label="Email">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
-        </Field>
-        <br />
-        <Field label="Kata sandi">
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-        </Field>
-        <br />
-        <button type="submit" disabled={busy}>
-          {busy ? 'Memproses...' : 'Masuk'}
-        </button>
-      </form>
-      <p>
-        <Link to="/">Kembali ke beranda</Link>
-      </p>
-    </main>
-  );
-}
-
-export function TenantLayout() {
-  const { slug = '' } = useParams();
-  const navigate = useNavigate();
-  const [user, setUser] = useState<TenantUser | null>(null);
-  const [tenantName, setTenantName] = useState<string>('');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    api<{ user: TenantUser; tenant: { name: string } }>(`/api/t/${encodeURIComponent(slug)}/auth/me`)
-      .then((data) => {
-        if (!active) return;
-        setUser(data.user);
-        setTenantName(data.tenant.name);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        if (isUnauthorized(err)) navigate(`/t/${encodeURIComponent(slug)}/login`, { replace: true });
-        else setError(errorText(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, [slug, navigate]);
-
-  async function logout() {
+  async function toggleActive(store: SessionStore) {
+    if (store.isActive && !canArchive) { setError('Anda tidak memiliki izin mengarsipkan toko.'); return; }
+    if (!store.isActive && !canManage) { setError('Anda tidak memiliki izin mengubah toko.'); return; }
+    setBusy(true); setError(null); setMessage(null);
     try {
-      await api(`/api/t/${encodeURIComponent(slug)}/auth/logout`, { method: 'POST' });
-    } finally {
-      navigate(`/t/${encodeURIComponent(slug)}/login`);
-    }
+      await api(`/api/tenant/stores/${store.id}`, { method: 'PATCH', body: { isActive: !store.isActive } });
+      setMessage(store.isActive ? 'Toko dinonaktifkan.' : 'Toko diaktifkan.');
+      await load();
+      await reloadSession();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
   }
 
-  if (error) {
-    return (
-      <main>
-        <ErrorBox>{error}</ErrorBox>
-        <p>
-          <Link to={`/t/${encodeURIComponent(slug)}/login`}>Ke halaman masuk toko</Link>
-        </p>
-      </main>
-    );
+  async function removeStore(store: SessionStore) {
+    if (!window.confirm(`Hapus permanen toko "${store.name}"? Tidak ada masa pemulihan.`)) return;
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      await api(`/api/tenant/stores/${store.id}`, { method: 'DELETE' });
+      setMessage('Toko dihapus permanen.');
+      await load();
+      await reloadSession();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
   }
-  if (!user) return <Loading />;
 
-  const manager = user.role === 'owner' || user.role === 'admin';
-  return (
-    <main>
-      <p>
-        <strong>{tenantName || slug}</strong> — {user.name} ({roleLabel(user.role)}){' '}
-        <button type="button" onClick={logout}>
-          Keluar
-        </button>
-      </p>
-      <nav>
-        {manager ? (
-          <>
-            <NavLink to={`/t/${slug}`} end>
-              Dashboard
-            </NavLink>
-            <NavLink to={`/t/${slug}/pos`}>Kasir</NavLink>
-            <NavLink to={`/t/${slug}/products`}>Barang</NavLink>
-            <NavLink to={`/t/${slug}/customers`}>Pelanggan</NavLink>
-            <NavLink to={`/t/${slug}/branches-users`}>Cabang &amp; Pengguna</NavLink>
-            <NavLink to={`/t/${slug}/stock`}>Stok</NavLink>
-            <NavLink to={`/t/${slug}/receivables`}>Piutang</NavLink>
-            <NavLink to={`/t/${slug}/reports`}>Laporan</NavLink>
-          </>
-        ) : (
-          <>
-            <NavLink to={`/t/${slug}/pos`}>Kasir</NavLink>
-            <NavLink to={`/t/${slug}/receivables`}>Piutang</NavLink>
-          </>
-        )}
-      </nav>
-      <Outlet context={{ slug, user, tenantName, reloadSession: () => {} } satisfies TenantContext} />
-    </main>
-  );
-}
-
-export function TenantDashboardPage() {
-  const context = useTenantContext();
-  const { slug, user } = context;
-  const state = useAsync(
-    (signal) =>
-      user.role === 'cashier'
-        ? Promise.resolve(null)
-        : api<{ summary: ReportSummary }>(`/api/t/${encodeURIComponent(slug)}/reports/summary`, { signal }),
-    [slug, user.role],
-  );
-
-  if (user.role === 'cashier') return <Navigate to={`/t/${slug}/pos`} replace />;
-  if (state.loading) return <Loading />;
-  if (state.error) return <ErrorBox>{state.error}</ErrorBox>;
-  const summary = state.data?.summary;
-  if (!summary) return null;
+  if (loading) return <Loading />;
   return (
     <>
-      <PageTitle>Dashboard Toko</PageTitle>
-      <p className="muted">Tanggal toko (WIB): {summary.date}</p>
+      <PageTitle>Kelola Toko</PageTitle>
+      <p><Link to="/app">← Ruang Manajemen Tenant</Link></p>
+      <ErrorBox>{error}</ErrorBox>
+      {message && <div className="success">{message}</div>}
+      {(canCreate || editingId) && (
+        <fieldset>
+          <legend>{editingId ? 'Ubah Toko' : 'Tambah Toko'}</legend>
+          <form onSubmit={submit}>
+            <Field label="Kode toko"><input value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} required minLength={2} maxLength={16} /></Field>
+            <Field label="Nama toko"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} /></Field>
+            <Field label="Alamat"><input value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} /></Field>
+            <Field label="Telepon"><input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
+            <br />
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Tambah Toko'}</button>{' '}
+            {editingId && <button type="button" onClick={reset}>Batal</button>}
+          </form>
+        </fieldset>
+      )}
       <table>
+        <thead><tr><th>Kode</th><th>Nama</th><th>Alamat</th><th>Telepon</th><th>Status</th><th>Aksi</th></tr></thead>
         <tbody>
-          <tr>
-            <th>Penjualan hari ini</th>
-            <td>{formatRupiah(summary.salesTotal)}</td>
-          </tr>
-          <tr>
-            <th>Jumlah transaksi hari ini</th>
-            <td>{summary.salesCount}</td>
-          </tr>
-          <tr>
-            <th>Total piutang belum lunas</th>
-            <td>
-              {formatRupiah(summary.receivablesTotal)} ({summary.receivablesCount} bon)
-            </td>
-          </tr>
-          <tr>
-            <th>Barang dengan stok menipis</th>
-            <td>{summary.lowStockCount}</td>
-          </tr>
+          {stores.map((store) => (
+            <tr key={store.id}>
+              <td>{store.code}</td><td>{store.name}</td><td>{store.address ?? '-'}</td><td>{store.phone ?? '-'}</td>
+              <td>{store.isActive ? 'Aktif' : 'Nonaktif'}</td>
+              <td>
+                {canManage && (
+                  <button type="button" disabled={busy} onClick={() => { setEditingId(store.id); setForm({ code: store.code, name: store.name, address: store.address ?? '', phone: store.phone ?? '' }); }}>Ubah</button>
+                )}{' '}
+                {(store.isActive ? canArchive : canManage) && (
+                  <button type="button" disabled={busy} onClick={() => toggleActive(store)}>{store.isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                )}{' '}
+                {canDelete && <button type="button" disabled={busy} onClick={() => removeStore(store)}>Hapus</button>}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      <p>
-        Jalan cepat: <Link to={`/t/${slug}/pos`}>Kasir</Link> · <Link to={`/t/${slug}/products`}>Barang</Link> ·{' '}
-        <Link to={`/t/${slug}/stock`}>Stok</Link> · <Link to={`/t/${slug}/receivables`}>Piutang</Link> ·{' '}
-        <Link to={`/t/${slug}/reports`}>Laporan</Link>
-      </p>
-      <h2>Bon jatuh tempo terdekat</h2>
-      {summary.dueReceivables.length === 0 ? (
-        <p>Belum ada piutang belum lunas.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Nota</th>
-              <th>Pelanggan</th>
-              <th>Jatuh tempo</th>
-              <th>Sisa</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {summary.dueReceivables.map((row) => (
-              <tr key={row.id}>
-                <td>{row.invoiceNo}</td>
-                <td>{row.customerName}</td>
-                <td>{formatDateOnly(row.dueDate)}</td>
-                <td className="num">{formatRupiah(row.remaining)}</td>
-                <td>{row.status === 'overdue' ? 'Terlambat' : row.status === 'partial' ? 'Dibayar sebagian' : 'Belum lunas'}</td>
-              </tr>
+      {stores.length === 0 && <p>Belum ada toko.</p>}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Profiles
+
+const groupedPermissions = (() => {
+  const groups = new Map<string, PermissionDefinition[]>();
+  for (const permission of TENANT_PERMISSIONS) {
+    const list = groups.get(permission.group) ?? [];
+    list.push(permission);
+    groups.set(permission.group, list);
+  }
+  return [...groups.entries()];
+})();
+
+type ProfileForm = { name: string; permissionCodes: string[]; allStores: boolean; storeIds: string[] };
+const emptyProfileForm: ProfileForm = { name: '', permissionCodes: [], allStores: true, storeIds: [] };
+
+export function ProfilesPage() {
+  const { session } = useTenantCtx();
+  const p = session.user.permissions;
+  const [profiles, setProfiles] = useState<TenantProfile[]>([]);
+  const [form, setForm] = useState<ProfileForm>(emptyProfileForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const canManage = can(p, 'tenant.profiles.manage');
+  const canView = can(p, 'tenant.profiles.view');
+
+  async function load() {
+    setLoading(true); setError(null);
+    try {
+      if (!canView) throw new Error('Anda tidak memiliki izin melihat profil hak akses.');
+      const data = await api<{ profiles: TenantProfile[] }>('/api/tenant/profiles');
+      setProfiles(data.profiles);
+    } catch (err) { setError(errorText(err)); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, []);
+
+  function reset() { setForm(emptyProfileForm); setEditingId(null); }
+  function togglePermission(code: string) {
+    setForm((f) => ({ ...f, permissionCodes: f.permissionCodes.includes(code) ? f.permissionCodes.filter((c) => c !== code) : [...f.permissionCodes, code] }));
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const body = { name: form.name, permissionCodes: form.permissionCodes, allStores: form.allStores, storeIds: form.allStores ? [] : form.storeIds };
+      if (editingId) {
+        await api(`/api/tenant/profiles/${editingId}`, { method: 'PATCH', body });
+        setMessage('Profil berhasil diubah.');
+      } else {
+        await api('/api/tenant/profiles', { method: 'POST', body });
+        setMessage('Profil berhasil dibuat.');
+      }
+      reset();
+      await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function removeProfile(profile: TenantProfile) {
+    if (!window.confirm(`Hapus permanen profil "${profile.name}"?`)) return;
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      await api(`/api/tenant/profiles/${profile.id}`, { method: 'DELETE' });
+      setMessage('Profil dihapus.'); await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  if (loading) return <Loading />;
+  return (
+    <>
+      <PageTitle>Profil Hak Akses</PageTitle>
+      <p><Link to="/app">← Ruang Manajemen Tenant</Link></p>
+      <ErrorBox>{error}</ErrorBox>
+      {message && <div className="success">{message}</div>}
+      {canManage && (
+        <fieldset>
+          <legend>{editingId ? 'Ubah Profil' : 'Buat Profil'}</legend>
+          <form onSubmit={submit}>
+            <Field label="Nama profil"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} maxLength={80} /></Field>
+            <label><input type="checkbox" checked={form.allStores} onChange={(e) => setForm((f) => ({ ...f, allStores: e.target.checked }))} /> Semua toko</label>
+            {!form.allStores && (
+              <div>
+                <p className="muted">Pilih toko yang boleh diakses profil ini:</p>
+                {session.stores.map((store) => (
+                  <label key={store.id}>
+                    <input type="checkbox" checked={form.storeIds.includes(store.id)} onChange={(e) => setForm((f) => ({ ...f, storeIds: e.target.checked ? [...f.storeIds, store.id] : f.storeIds.filter((id) => id !== store.id) }))} /> {store.name}
+                  </label>
+                ))}
+              </div>
+            )}
+            <h3>Izin</h3>
+            {groupedPermissions.map(([group, items]) => (
+              <fieldset key={group}>
+                <legend>{group}</legend>
+                {items.map((item) => (
+                  <label key={item.code} style={{ display: 'block' }}>
+                    <input type="checkbox" checked={form.permissionCodes.includes(item.code)} onChange={() => togglePermission(item.code)} /> {item.label}
+                  </label>
+                ))}
+              </fieldset>
             ))}
-          </tbody>
-        </table>
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Buat Profil'}</button>{' '}
+            {editingId && <button type="button" onClick={reset}>Batal</button>}
+          </form>
+        </fieldset>
       )}
-      <h2>Penjualan terakhir</h2>
-      {summary.recentSales.length === 0 ? (
-        <p>Belum ada penjualan.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Waktu</th>
-              <th>Nota</th>
-              <th>Pelanggan</th>
-              <th>Jenis</th>
-              <th>Total</th>
+      <table>
+        <thead><tr><th>Nama</th><th>Jumlah izin</th><th>Akses toko</th><th>Dipakai akun</th><th>Aksi</th></tr></thead>
+        <tbody>
+          {profiles.map((profile) => (
+            <tr key={profile.id}>
+              <td>{profile.name}{profile.id === session.user.profileId ? ' (profil Anda)' : ''}</td>
+              <td>{profile.permissions.length}</td>
+              <td>{profile.allStores ? 'Semua toko' : profile.storeIds.map((id) => session.stores.find((s) => s.id === id)?.name ?? id).join(', ') || '-'}</td>
+              <td>{profile.accountCount ?? '-'}</td>
+              <td>
+                {canManage && profile.id !== session.user.profileId && (
+                  <>
+                    <button type="button" onClick={() => { reset(); setEditingId(profile.id); setForm({ name: profile.name, permissionCodes: [...profile.permissions], allStores: profile.allStores, storeIds: [...profile.storeIds] }); window.scrollTo(0, 0); }}>Ubah</button>{' '}
+                    <button type="button" disabled={busy} onClick={() => removeProfile(profile)}>Hapus</button>
+                  </>
+                )}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {summary.recentSales.map((sale) => (
-              <tr key={sale.id}>
-                <td>{formatDateTime(sale.createdAt)}</td>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">Profil yang sedang dipakai akun tidak dapat dihapus. Profil hak akses Anda sendiri tidak dapat diubah dari akun Anda.</p>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Accounts
+
+export function AccountsPage() {
+  const { session } = useTenantCtx();
+  const p = session.user.permissions;
+  const [accounts, setAccounts] = useState<TenantAccount[]>([]);
+  const [profiles, setProfiles] = useState<TenantProfile[]>([]);
+  const [profileChoices, setProfileChoices] = useState<Record<string, string>>({});
+  const [form, setForm] = useState({ name: '', email: '', profileId: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const canView = can(p, 'tenant.accounts.view');
+  const canCreate = can(p, 'tenant.accounts.create');
+  const canUpdate = can(p, 'tenant.accounts.update');
+  const canDelete = can(p, 'tenant.accounts.delete');
+  const canProfiles = can(p, 'tenant.profiles.view');
+
+  async function load() {
+    setLoading(true); setError(null);
+    try {
+      if (!canView) throw new Error('Anda tidak memiliki izin melihat daftar akun.');
+      const accountData = await api<{ accounts: TenantAccount[] }>('/api/tenant/accounts');
+      setAccounts(accountData.accounts);
+      if (canProfiles) {
+        const profileData = await api<{ profiles: TenantProfile[] }>('/api/tenant/profiles');
+        setProfiles(profileData.profiles);
+        const choices: Record<string, string> = {};
+        for (const account of accountData.accounts) choices[account.id] = account.profileId;
+        setProfileChoices(choices);
+      }
+    } catch (err) { setError(errorText(err)); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, []);
+
+  async function createAccount(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const data = await api<{ account: TenantAccount; emailSent: boolean }>('/api/tenant/accounts', { method: 'POST', body: form });
+      setMessage(
+        `Akun ${data.account.email} dibuat.${data.emailSent ? ' Email aktivasi sudah masuk antrean pengiriman.' : ' Email aktivasi gagal dikirim.'}`,
+      );
+      setForm({ name: '', email: '', profileId: form.profileId });
+      await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function patchAccount(id: string, body: Record<string, unknown>, successMessage: string) {
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      await api(`/api/tenant/accounts/${id}`, { method: 'PATCH', body });
+      setMessage(successMessage); await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function removeAccount(account: TenantAccount) {
+    if (!window.confirm(`Hapus permanen akun ${account.email}? Tidak ada masa pemulihan.`)) return;
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      await api(`/api/tenant/accounts/${account.id}`, { method: 'DELETE' });
+      setMessage('Akun dihapus permanen.'); await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  if (loading) return <Loading />;
+  return (
+    <>
+      <PageTitle>Akun Tenant</PageTitle>
+      <p><Link to="/app">← Ruang Manajemen Tenant</Link></p>
+      <ErrorBox>{error}</ErrorBox>
+      {message && <div className="success">{message}</div>}
+      {canCreate && (
+        <fieldset>
+          <legend>Buat Akun Baru</legend>
+          {!canProfiles ? (
+            <p className="muted">Anda juga memerlukan izin melihat profil izin untuk memilih profil akun baru.</p>
+          ) : (
+            <form onSubmit={createAccount}>
+              <Field label="Nama"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} /></Field>
+              <Field label="Email"><input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} required /></Field>
+              <Field label="Profil hak akses">
+                <select value={form.profileId} onChange={(e) => setForm((f) => ({ ...f, profileId: e.target.value }))} required>
+                  <option value="">Pilih profil</option>
+                  {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                </select>
+              </Field>
+              <br />
+              <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Buat Akun'}</button>
+            </form>
+          )}
+        </fieldset>
+      )}
+      <table>
+        <thead><tr><th>Nama</th><th>Email</th><th>Profil</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody>
+          {accounts.map((account) => {
+            const isSelf = account.id === session.user.id;
+            return (
+              <tr key={account.id}>
+                <td>{account.name}{isSelf ? ' (Anda)' : ''}</td>
+                <td>{account.email}</td>
                 <td>
-                  <Link to={`/t/${slug}/sales/${sale.id}`}>{sale.invoiceNo}</Link>
+                  {canUpdate && canProfiles && !isSelf ? (
+                    <select value={profileChoices[account.id] ?? account.profileId} onChange={(e) => setProfileChoices((c) => ({ ...c, [account.id]: e.target.value }))}>
+                      {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                    </select>
+                  ) : account.profileName}
                 </td>
-                <td>{sale.customerName ?? 'Umum'}</td>
-                <td>{sale.saleType === 'cash' ? 'Tunai' : 'Bon'}</td>
-                <td className="num">{formatRupiah(sale.total)}</td>
+                <td>{!account.activated ? 'Menunggu aktivasi' : account.isActive ? 'Aktif' : 'Nonaktif'}</td>
+                <td>
+                  {!isSelf && canUpdate && (
+                    <>
+                      {canProfiles && (profileChoices[account.id] ?? account.profileId) !== account.profileId && (
+                        <button type="button" disabled={busy} onClick={() => patchAccount(account.id, { profileId: profileChoices[account.id] }, 'Profil akun diubah.')}>Simpan Profil</button>
+                      )}{' '}
+                      <button type="button" disabled={busy} onClick={() => patchAccount(account.id, { isActive: !account.isActive }, account.isActive ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.')}>{account.isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                    </>
+                  )}{' '}
+                  {!isSelf && canDelete && (
+                    <button type="button" disabled={busy} onClick={() => removeAccount(account)}>Hapus</button>
+                  )}
+                  {isSelf && <span className="muted">—</span>}
+                </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="muted">Akun tidak dapat menghapus atau mengubah dirinya sendiri lewat halaman ini. Profile Anda sendiri tidak dapat diubah dari sini.</p>
     </>
   );
 }

@@ -1,36 +1,20 @@
-import type { ReactNode } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import HomePage from './pages/Home';
+import { Link, Route, Routes } from 'react-router-dom';
+import { ActivatePage, ForgotPasswordPage, LoginPage, ResetPasswordPage } from './pages/Login';
+import { PlatformHomePage, PlatformLayout, PlatformTenantPage } from './pages/Platform';
 import {
-  PlatformDashboardPage,
-  PlatformLayout,
-  PlatformLoginPage,
-  PlatformTenantDetailPage,
-  PlatformTenantNewPage,
-} from './pages/platform';
-import {
-  TenantDashboardPage,
+  AccountsPage,
+  ProfilesPage,
+  StoresPage,
+  TenantHomePage,
   TenantLayout,
-  TenantLoginPage,
-  useTenantContext,
-} from './pages/tenant';
-import { PosPage, ReceiptPage } from './pages/pos';
-import { BranchesUsersPage, CustomersPage, ProductsPage, StockPage } from './pages/master';
-import { ReceivablesPage, ReportsPage } from './pages/finance';
-
-function ManagerOnly({ children }: { children: ReactNode }) {
-  const { slug, user } = useTenantContext();
-  if (user.role === 'cashier') return <Navigate to={`/t/${slug}/pos`} replace />;
-  return children;
-}
+  TenantStoreWorkspacePage,
+} from './pages/Tenant';
 
 function NotFoundPage() {
   return (
     <main>
       <h1>Halaman tidak ditemukan</h1>
-      <p>
-        <Link to="/">Kembali ke beranda</Link>
-      </p>
+      <p><Link to="/">Kembali ke halaman masuk</Link></p>
     </main>
   );
 }
@@ -38,52 +22,20 @@ function NotFoundPage() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/platform/login" element={<PlatformLoginPage />} />
+      <Route path="/" element={<LoginPage />} />
+      <Route path="/aktivasi" element={<ActivatePage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/platform" element={<PlatformLayout />}>
-        <Route index element={<PlatformDashboardPage />} />
-        <Route path="tenants/new" element={<PlatformTenantNewPage />} />
-        <Route path="tenants/:id" element={<PlatformTenantDetailPage />} />
+        <Route index element={<PlatformHomePage />} />
+        <Route path="tenants/:id" element={<PlatformTenantPage />} />
       </Route>
-      <Route path="/t/:slug/login" element={<TenantLoginPage />} />
-      <Route path="/t/:slug" element={<TenantLayout />}>
-        <Route index element={<TenantDashboardPage />} />
-        <Route path="pos" element={<PosPage />} />
-        <Route path="sales/:id" element={<ReceiptPage />} />
-        <Route
-          path="products"
-          element={
-            <ManagerOnly>
-              <ProductsPage />
-            </ManagerOnly>
-          }
-        />
-        <Route
-          path="customers"
-          element={
-            <ManagerOnly>
-              <CustomersPage />
-            </ManagerOnly>
-          }
-        />
-        <Route
-          path="branches-users"
-          element={
-            <ManagerOnly>
-              <BranchesUsersPage />
-            </ManagerOnly>
-          }
-        />
-        <Route path="stock" element={<StockPage />} />
-        <Route path="receivables" element={<ReceivablesPage />} />
-        <Route
-          path="reports"
-          element={
-            <ManagerOnly>
-              <ReportsPage />
-            </ManagerOnly>
-          }
-        />
+      <Route path="/app" element={<TenantLayout />}>
+        <Route index element={<TenantHomePage />} />
+        <Route path="stores" element={<StoresPage />} />
+        <Route path="stores/:storeId" element={<TenantStoreWorkspacePage />} />
+        <Route path="profiles" element={<ProfilesPage />} />
+        <Route path="accounts" element={<AccountsPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
