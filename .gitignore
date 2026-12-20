@@ -1,0 +1,27 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+.wrangler/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local exports / backups that may contain real tenant data
+backups/
+*.sqlite
+*.db
