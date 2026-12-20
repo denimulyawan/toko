@@ -73,7 +73,7 @@ Akun tidak dapat mengubah profilnya sendiri, tidak dapat menghapus dirinya sendi
 |---|---|
 | `tenant.catalog.view` | Melihat katalog barang, kategori, satuan, dan harga |
 | `tenant.catalog.manage` | Menambah/mengubah barang, kategori, satuan, dan konversi |
-| `tenant.prices.manage` | Mengatur harga dasar, harga per toko, dan harga khusus pelanggan |
+| `tenant.prices.manage` | Mengatur harga beli dan harga jual barang |
 | `tenant.customers.view` | Melihat daftar pelanggan tenant |
 | `tenant.customers.manage` | Menambah/mengubah/menonaktifkan pelanggan, batas bon, dan tempo |
 | `tenant.suppliers.view` | Melihat daftar pemasok |

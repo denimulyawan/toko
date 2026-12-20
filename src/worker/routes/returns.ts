@@ -24,6 +24,7 @@ type SaleForReturn = {
   total: number;
   paid_amount: number;
   returned_total: number;
+  discount: number;
   status: 'posted' | 'voided';
 };
 type SaleItemForReturn = {
@@ -141,7 +142,7 @@ returnsRoutes.post('/stores/:storeId/sales/:saleId/returns', async (c) => {
     if (existing.sale_id === saleId) return ok(c, { return: await loadReturn(access.db, existing.id), idempotent: true });
     throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'Kunci idempotensi sudah dipakai retur lain.');
   }
-  const sale = await one<SaleForReturn>(access.db, 'SELECT id, invoice_no, store_id, customer_id, sale_type, total, paid_amount, returned_total, status FROM sales WHERE id = ?', saleId);
+  const sale = await one<SaleForReturn>(access.db, 'SELECT id, invoice_no, store_id, customer_id, sale_type, total, paid_amount, returned_total, discount, status FROM sales WHERE id = ?', saleId);
   if (!sale || sale.store_id !== store.id) throw new AppError(404, 'SALE_NOT_FOUND', 'Nota tidak ditemukan di toko ini.');
   if (sale.status !== 'posted') throw new AppError(409, 'SALE_NOT_RETURNABLE', 'Nota yang sudah dibatalkan tidak dapat diretur.');
   if (sale.returned_total >= sale.total) throw new AppError(409, 'SALE_FULLY_RETURNED', 'Seluruh nilai nota ini sudah diretur.');
@@ -168,8 +169,12 @@ returnsRoutes.post('/stores/:storeId/sales/:saleId/returns', async (c) => {
     catch (error) { throw new AppError(400, 'RETURN_ITEM_INVALID', error instanceof Error ? error.message : 'Baris retur tidak valid.'); }
     const restock = item.item_type === 'goods' && line.restock !== false;
     const costRupiah = item.item_type === 'goods' ? Number(roundHalfUpDiv(BigInt(calc.qtyBaseMilli) * BigInt(item.unit_cost_milli), 1_000_000n)) : 0;
-    total += calc.lineTotal;
-    lines.push({ item, qtyMilli: line.qtyMilli, qtyBaseMilli: calc.qtyBaseMilli, lineTotal: calc.lineTotal, restock, costRupiah });
+    const grossTotal = sale.total + sale.discount;
+    const returnLineTotal = sale.discount > 0 && grossTotal > 0
+      ? Number(roundHalfUpDiv(BigInt(calc.lineTotal) * BigInt(sale.total), BigInt(grossTotal)))
+      : calc.lineTotal;
+    total += returnLineTotal;
+    lines.push({ item, qtyMilli: line.qtyMilli, qtyBaseMilli: calc.qtyBaseMilli, lineTotal: returnLineTotal, restock, costRupiah });
   }
   if (total > MAX_PRICE) throw new AppError(400, 'TOTAL_TOO_LARGE', 'Nilai retur melebihi batas yang didukung.');
   if (sale.returned_total + total > sale.total) {

@@ -87,8 +87,8 @@ Konteks tenant dan toko selalu ditentukan server dari sesi dan `storeId` yang di
 - `stores` — toko/outlet, alamat, telepon, status aktif.
 - `users` — akun tenant: email, nama, password_hash (boleh kosong untuk akun Google saja), profile_id, aktif/nonaktif, waktu dibuat.
 - `profiles` — nama profil tenant, daftar izin, `all_stores`, `created_at`; `profile_stores` untuk toko tertentu.
-- `products`, `product_categories`, `units`, `product_units` — katalog; setiap barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual dengan faktor konversi. Barang dapat bertipe barang (stok) atau jasa (tanpa stok).
-- `product_prices` — harga per satuan jual dan tingkat eceran/grosir/proyek, harga toko, serta harga khusus pelanggan.
+- `products`, `product_units` — katalog; setiap barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual dengan faktor konversi, `purchase_price` (harga beli), dan `sell_price` (harga jual). Barang dapat bertipe barang (stok) atau jasa (tanpa stok).
+- Tidak ada tingkat harga grosir/proyek, harga toko, atau harga khusus pelanggan. Diskon penjualan adalah nominal manual per nota pada kolom `sales.discount`.
 - `customers`, `suppliers` — data bersama tenant.
 - `store_stocks`, `stock_movements` — saldo per toko dan buku mutasi stok.
 - `attachments` — metadata lampiran bukti (pembayaran, retur, opname, pembelian); berkasnya di R2.

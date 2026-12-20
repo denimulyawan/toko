@@ -38,6 +38,7 @@ type SaleRow = {
   total: number;
   paid_amount: number;
   returned_total: number;
+  discount: number;
   cash_received: number | null;
   change_amount: number;
   due_date: string | null;
@@ -82,6 +83,7 @@ type ProductUnitRow = {
   item_type: 'goods' | 'service';
   base_unit: string | null;
   is_active: number;
+  sell_price: number;
 };
 type CustomerRow = {
   id: string;
@@ -93,7 +95,7 @@ type CustomerRow = {
 
 const SALE_SELECT = `SELECT s.id, s.invoice_no, s.store_id, st.code AS store_code, st.name AS store_name,
   s.cashier_id, s.cashier_name, s.customer_id, c.name AS customer_name, s.sale_type,
-  s.subtotal, s.total, s.paid_amount, s.returned_total, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
+  s.subtotal, s.total, s.paid_amount, s.returned_total, s.discount, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
   FROM sales s JOIN stores st ON st.id = s.store_id LEFT JOIN customers c ON c.id = s.customer_id`;
 
 function mapSale(row: SaleRow, items?: SaleItemRow[], payments?: PaymentRow[]) {
@@ -108,10 +110,11 @@ function mapSale(row: SaleRow, items?: SaleItemRow[], payments?: PaymentRow[]) {
     customerId: row.customer_id,
     customerName: row.customer_name,
     saleType: row.sale_type,
-    subtotal: row.subtotal,
+    subtotal: row.subtotal + row.discount,
     total: row.total,
     paidAmount: row.paid_amount,
     returnedTotal: row.returned_total,
+    discount: row.discount,
     remaining: row.status === 'voided' ? 0 : Math.max(0, row.total - row.returned_total - row.paid_amount),
     cashReceived: row.cash_received,
     changeAmount: row.change_amount,
@@ -163,46 +166,6 @@ export async function loadSale(db: D1Database, id: string) {
   return mapSale(row, items, payments);
 }
 
-async function resolvePrice(
-  access: TenantAccess,
-  storeId: string,
-  customer: CustomerRow | null,
-  unitId: string,
-  unitName: string,
-): Promise<number> {
-  if (customer) {
-    const special = await one<{ price: number }>(
-      access.db,
-      'SELECT price FROM customer_product_prices WHERE customer_id = ? AND product_unit_id = ?',
-      customer.id,
-      unitId,
-    );
-    if (special) return special.price;
-  }
-  const level = customer?.price_level ?? 'retail';
-  const levels = level === 'retail' ? ['retail'] : [level, 'retail'];
-  for (const candidate of levels) {
-    const storePrice = await one<{ price: number }>(
-      access.db,
-      'SELECT price FROM store_product_prices WHERE store_id = ? AND product_unit_id = ? AND price_level = ?',
-      storeId,
-      unitId,
-      candidate,
-    );
-    if (storePrice) return storePrice.price;
-  }
-  for (const candidate of levels) {
-    const basePrice = await one<{ price: number }>(
-      access.db,
-      'SELECT price FROM product_prices WHERE product_unit_id = ? AND price_level = ?',
-      unitId,
-      candidate,
-    );
-    if (basePrice) return basePrice.price;
-  }
-  throw new AppError(400, 'PRICE_NOT_FOUND', `Harga untuk satuan "${unitName}" belum diatur.`);
-}
-
 export const salesRoutes = new Hono<AppEnv>();
 
 const saleItemSchema = z.object({
@@ -218,6 +181,7 @@ const saleCreateSchema = z.object({
   cashReceived: z.number().int('Uang diterima harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE).nullable().optional(),
   downPayment: z.number().int('DP harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE).optional(),
   dueDate: z.string().nullable().optional(),
+  discount: z.number().int('Diskon harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE).optional(),
 });
 
 salesRoutes.post('/stores/:storeId/sales', async (c) => {
@@ -271,7 +235,7 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
   for (const item of body.items) {
     const unit = await one<ProductUnitRow>(
       access.db,
-      `SELECT pu.id AS unit_id, pu.product_id, pu.name AS unit_name, pu.conversion_factor_milli,
+      `SELECT pu.id AS unit_id, pu.product_id, pu.name AS unit_name, pu.conversion_factor_milli, pu.sell_price,
               p.name AS product_name, p.sku, p.item_type, p.base_unit, p.is_active
        FROM product_units pu JOIN products p ON p.id = pu.product_id
        WHERE pu.id = ? AND pu.product_id = ?`,
@@ -279,7 +243,7 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
       item.productId,
     );
     if (!unit || unit.is_active !== 1) throw new AppError(400, 'PRODUCT_INVALID', 'Ada barang yang tidak ditemukan atau sudah tidak aktif.');
-    const unitPrice = await resolvePrice(access, store.id, customer, unit.unit_id, unit.unit_name);
+    const unitPrice = unit.sell_price;
     let line;
     try {
       line = calculateLine(item.qtyMilli, unit.conversion_factor_milli, unitPrice);
@@ -288,8 +252,14 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
     }
     calculated.push({ productId: unit.product_id, unit, qtyMilli: item.qtyMilli, qtyBaseMilli: line.qtyBaseMilli, lineTotal: line.lineTotal, unitPrice, unitCostMilli: 0, cogsTotal: 0 });
   }
-  const total = calculated.reduce((sum, item) => sum + item.lineTotal, 0);
-  if (total > MAX_PRICE) throw new AppError(400, 'TOTAL_TOO_LARGE', 'Nilai transaksi melebihi batas yang didukung.');
+  const subtotal = calculated.reduce((sum, item) => sum + item.lineTotal, 0);
+  if (subtotal > MAX_PRICE) throw new AppError(400, 'TOTAL_TOO_LARGE', 'Nilai transaksi melebihi batas yang didukung.');
+  const discount = body.discount ?? 0;
+  if (discount > subtotal) throw new AppError(400, 'DISCOUNT_TOO_LARGE', 'Diskon tidak boleh melebihi nilai barang.');
+  if (discount > 0 && !access.permissions.has('store.sales.discount')) {
+    throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki izin memberi diskon.');
+  }
+  const total = subtotal - discount;
 
   const canNegative = access.permissions.has('store.stock.allow_negative');
   for (const item of calculated) {
@@ -352,10 +322,10 @@ salesRoutes.post('/stores/:storeId/sales', async (c) => {
     access.db
       .prepare(
         `INSERT INTO sales (id, invoice_no, idempotency_key, store_id, cashier_id, cashier_name, customer_id, sale_type,
-           subtotal, total, paid_amount, cash_received, change_amount, due_date, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`,
+           subtotal, total, paid_amount, cash_received, change_amount, due_date, discount, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`,
       )
-      .bind(saleId, invoiceNo, body.idempotencyKey, store.id, access.user.id, access.user.name, customer?.id ?? null, body.saleType, total, total, paidAmount, cashReceived, changeAmount, dueDate, now),
+      .bind(saleId, invoiceNo, body.idempotencyKey, store.id, access.user.id, access.user.name, customer?.id ?? null, body.saleType, total, total, paidAmount, cashReceived, changeAmount, dueDate, discount, now),
   ];
   for (const item of calculated) {
     statements.push(
@@ -432,7 +402,7 @@ salesRoutes.get('/stores/:storeId/receivables', async (c) => {
     access.db,
     `SELECT s.id, s.invoice_no, s.store_id, st.code AS store_code, st.name AS store_name,
             s.cashier_id, s.cashier_name, s.customer_id, c.name AS customer_name, c.phone AS customer_phone,
-            s.sale_type, s.subtotal, s.total, s.paid_amount, s.returned_total, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
+            s.sale_type, s.subtotal, s.total, s.paid_amount, s.returned_total, s.discount, s.cash_received, s.change_amount, s.due_date, s.status, s.created_at
      FROM sales s JOIN stores st ON st.id = s.store_id JOIN customers c ON c.id = s.customer_id
      WHERE s.sale_type = 'credit' AND s.status = 'posted' AND s.total > s.paid_amount + s.returned_total
      ORDER BY s.due_date ASC, s.created_at ASC`,

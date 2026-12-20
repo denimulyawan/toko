@@ -27,15 +27,12 @@ Dokumen ini melengkapi [Design Freeze v1.0](design-freeze-v1.md), [Rancangan Tek
 ## 3. Katalog, satuan, harga, pelanggan, pemasok
 
 - Katalog barang, kategori, satuan, pelanggan, dan pemasok berlaku untuk seluruh tenant.
-- Barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual. Setiap satuan jual memiliki faktor konversi dan harga per tingkat (eceran/grosir/proyek); stok selalu disimpan dalam satuan dasar.
+- Barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual. Setiap satuan jual memiliki faktor konversi, satu harga beli, dan satu harga jual; stok selalu disimpan dalam satuan dasar.
 - Barang dapat bertipe **barang** (mengurangi/menambah stok) atau **jasa** (tanpa stok, misalnya ongkos angkut, potong kayu, atau jasa pasang).
-- Harga memiliki tingkat eceran, grosir, dan proyek. Urutan pemilihan harga saat penjualan:
-  1. harga khusus pelanggan untuk barang tersebut (bila ada);
-  2. harga tingkat pelanggan di toko tersebut (bila ada);
-  3. harga tingkat pelanggan di tenant;
-  4. harga eceran.
-- Harga dapat berbeda per toko. Perubahan harga tidak mengubah nota lama karena nota menyimpan snapshot harga.
-- Pelanggan memiliki kategori harga, batas bon, tempo pembayaran, alamat, dan kontak. Batas bon dan piutang dihitung lintas toko dalam tenant.
+- Tidak ada tingkat harga grosir/proyek, harga per toko, atau harga khusus pelanggan. Harga jual satuan jual adalah harga transaksi.
+- Kasir dapat memberi diskon nominal manual pada nota bila memiliki izin `store.sales.discount`; diskon tidak boleh melebihi subtotal. Diskon ditentukan manual, tidak ada batas nominal.
+- Perubahan harga tidak mengubah nota lama karena nota menyimpan snapshot harga.
+- Pelanggan memiliki batas bon, tempo pembayaran, alamat, dan kontak. Batas bon dan piutang dihitung lintas toko dalam tenant.
 - Pemasok memiliki kontak dan tempo utang. Data pemasok dipakai bersama tenant.
 
 ## 4. Persediaan

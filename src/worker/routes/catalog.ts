@@ -25,10 +25,11 @@ type UnitRow = {
   name: string;
   conversion_factor_milli: number;
   is_default: number;
+  purchase_price: number;
+  sell_price: number;
   created_at: string;
   updated_at: string;
 };
-type PriceRow = { product_unit_id: string; price_level: 'retail' | 'wholesale' | 'project'; price: number };
 type CustomerRow = {
   id: string;
   name: string;
@@ -87,13 +88,6 @@ function serializeSupplier(row: SupplierRow) {
 async function productDtos(db: D1Database, rows: ProductRow[]) {
   if (rows.length === 0) return [];
   const units = await all<UnitRow>(db, 'SELECT * FROM product_units ORDER BY is_default DESC, name, id');
-  const prices = await all<PriceRow>(db, 'SELECT * FROM product_prices');
-  const priceMap = new Map<string, Partial<Record<PriceRow['price_level'], number>>>();
-  for (const price of prices) {
-    const current = priceMap.get(price.product_unit_id) ?? {};
-    current[price.price_level] = price.price;
-    priceMap.set(price.product_unit_id, current);
-  }
   return rows.map((product) => ({
     id: product.id,
     sku: product.sku,
@@ -107,13 +101,13 @@ async function productDtos(db: D1Database, rows: ProductRow[]) {
     units: units
       .filter((unit) => unit.product_id === product.id)
       .map((unit) => {
-        const p = priceMap.get(unit.id) ?? {};
         return {
           id: unit.id,
           name: unit.name,
           conversionFactorMilli: unit.conversion_factor_milli,
           isDefault: unit.is_default === 1,
-          prices: { retail: p.retail ?? null, wholesale: p.wholesale ?? null, project: p.project ?? null },
+          purchasePrice: unit.purchase_price,
+          sellPrice: unit.sell_price,
         };
       }),
   }));
@@ -121,17 +115,13 @@ async function productDtos(db: D1Database, rows: ProductRow[]) {
 
 // ---------------------------------------------------------------- Products
 
-const priceSchema = z.object({
-  retail: z.number().int('Harga harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE),
-  wholesale: z.number().int().min(0).max(MAX_PRICE).nullable().optional(),
-  project: z.number().int().min(0).max(MAX_PRICE).nullable().optional(),
-});
 const unitSchema = z.object({
   id: z.string().min(1).max(100).optional(),
   name: z.string().trim().min(1, 'Nama satuan wajib diisi.').max(30),
   conversionFactorMilli: z.number().int('Konversi tidak valid.').positive('Konversi harus lebih dari nol.').max(MAX_QTY_MILLI),
   isDefault: z.boolean().optional(),
-  prices: priceSchema,
+  purchasePrice: z.number().int('Harga beli harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE),
+  sellPrice: z.number().int('Harga jual harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE),
 });
 const productCreateSchema = z.object({
   sku: z.string().trim().max(40).optional().nullable(),
@@ -204,15 +194,9 @@ catalogRoutes.post('/products', requireTenantPermission('tenant.catalog.manage')
     const unitId = uuid();
     statements.push(
       access.db
-        .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(unitId, id, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, now, now),
+        .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, purchase_price, sell_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(unitId, id, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.purchasePrice, unit.sellPrice, now, now),
     );
-    for (const level of ['retail', 'wholesale', 'project'] as const) {
-      const price = unit.prices[level];
-      if (price !== undefined && price !== null) {
-        statements.push(access.db.prepare('INSERT INTO product_prices (product_unit_id, price_level, price) VALUES (?, ?, ?)').bind(unitId, level, price));
-      }
-    }
   }
   statements.push(
     auditStatement(access.db, {
@@ -271,8 +255,8 @@ catalogRoutes.patch('/products/:id', requireTenantPermission('tenant.catalog.man
       if (!unit.id) continue;
       statements.push(
         access.db
-          .prepare('UPDATE product_units SET name = ?, conversion_factor_milli = ?, is_default = ?, updated_at = ? WHERE id = ? AND product_id = ?')
-          .bind(unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, now, unit.id, productId),
+          .prepare('UPDATE product_units SET name = ?, conversion_factor_milli = ?, is_default = ?, purchase_price = ?, sell_price = ?, updated_at = ? WHERE id = ? AND product_id = ?')
+          .bind(unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.purchasePrice, unit.sellPrice, now, unit.id, productId),
       );
     }
     const keptIds = new Set(input.units.map((unit) => unit.id).filter(Boolean));
@@ -281,16 +265,9 @@ catalogRoutes.patch('/products/:id', requireTenantPermission('tenant.catalog.man
       if (!unit.id) {
         statements.push(
           access.db
-            .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .bind(unitId, productId, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, now, now),
+            .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, purchase_price, sell_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(unitId, productId, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.purchasePrice, unit.sellPrice, now, now),
         );
-      }
-      statements.push(access.db.prepare('DELETE FROM product_prices WHERE product_unit_id = ?').bind(unitId));
-      for (const level of ['retail', 'wholesale', 'project'] as const) {
-        const price = unit.prices[level];
-        if (price !== undefined && price !== null) {
-          statements.push(access.db.prepare('INSERT INTO product_prices (product_unit_id, price_level, price) VALUES (?, ?, ?)').bind(unitId, level, price));
-        }
       }
     }
     for (const unit of existingUnits) {

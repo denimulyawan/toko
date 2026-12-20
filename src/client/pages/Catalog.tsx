@@ -6,13 +6,13 @@ import { api, errorText } from '../lib/api';
 import { ErrorBox, Field, Loading, PageTitle } from '../components';
 import { useTenantCtx } from './Tenant';
 
-type UnitPrice = { retail: number | null; wholesale: number | null; project: number | null };
 type ProductUnit = {
   id: string;
   name: string;
   conversionFactorMilli: number;
   isDefault: boolean;
-  prices: UnitPrice;
+  purchasePrice: number;
+  sellPrice: number;
 };
 type CatalogProduct = {
   id: string;
@@ -38,10 +38,8 @@ type UnitForm = {
   name: string;
   conversion: string;
   isDefault: boolean;
-  retail: string;
-  wholesale: string;
-  project: string;
-  showAdvanced: boolean;
+  purchasePrice: string;
+  sellPrice: string;
 };
 
 type ProductForm = {
@@ -55,7 +53,7 @@ type ProductForm = {
 };
 
 function emptyUnit(defaultFlag: boolean): UnitForm {
-  return { name: '', conversion: '1', isDefault: defaultFlag, retail: '', wholesale: '', project: '', showAdvanced: false };
+  return { name: '', conversion: '1', isDefault: defaultFlag, purchasePrice: '', sellPrice: '' };
 }
 
 const emptyProductForm: ProductForm = {
@@ -81,10 +79,8 @@ function productToForm(product: CatalogProduct): ProductForm {
       name: unit.name,
       conversion: milliToInput(unit.conversionFactorMilli),
       isDefault: unit.isDefault,
-      retail: unit.prices.retail === null ? '' : String(unit.prices.retail),
-      wholesale: unit.prices.wholesale === null ? '' : String(unit.prices.wholesale),
-      project: unit.prices.project === null ? '' : String(unit.prices.project),
-      showAdvanced: unit.prices.wholesale !== null || unit.prices.project !== null,
+      purchasePrice: String(unit.purchasePrice),
+      sellPrice: String(unit.sellPrice),
     })),
   };
 }
@@ -156,24 +152,17 @@ export function ProductsPage() {
         if (!name) throw new Error(`Nama satuan baris ${index + 1} wajib diisi.`);
         const conversionFactorMilli = form.itemType === 'service' ? 1000 : parseQtyInput(unit.conversion);
         if (!conversionFactorMilli || conversionFactorMilli <= 0) throw new Error(`Konversi satuan "${name}" tidak valid.`);
-        const retail = parseRupiahInput(unit.retail);
-        if (retail === null) throw new Error(`Harga eceran satuan "${name}" tidak valid.`);
-        const optionalPrice = (value: string, label: string) => {
-          if (!value.trim()) return null;
-          const parsed = parseRupiahInput(value);
-          if (parsed === null) throw new Error(`${label} satuan "${name}" tidak valid.`);
-          return parsed;
-        };
+        const purchasePrice = parseRupiahInput(unit.purchasePrice);
+        if (purchasePrice === null) throw new Error(`Harga beli satuan "${name}" tidak valid.`);
+        const sellPrice = parseRupiahInput(unit.sellPrice);
+        if (sellPrice === null) throw new Error(`Harga jual satuan "${name}" tidak valid.`);
         return {
           ...(unit.id ? { id: unit.id } : {}),
           name,
           conversionFactorMilli,
           isDefault: unit.isDefault,
-          prices: {
-            retail,
-            wholesale: optionalPrice(unit.wholesale, 'Harga grosir'),
-            project: optionalPrice(unit.project, 'Harga proyek'),
-          },
+          purchasePrice,
+          sellPrice,
         };
       });
       const body = {
@@ -277,15 +266,8 @@ export function ProductsPage() {
                 )}
                 <label><input type="radio" name="default-unit" checked={unit.isDefault} onChange={() => setDefaultUnit(index)} /> Satuan default</label>
                 <br />
-                <Field label="Harga eceran (Rp)"><input inputMode="numeric" value={unit.retail} onChange={(e) => updateUnit(index, { retail: e.target.value })} required /></Field>
-                {unit.showAdvanced ? (
-                  <>
-                    <Field label="Harga grosir (Rp, opsional)"><input inputMode="numeric" value={unit.wholesale} onChange={(e) => updateUnit(index, { wholesale: e.target.value })} /></Field>
-                    <Field label="Harga proyek (Rp, opsional)"><input inputMode="numeric" value={unit.project} onChange={(e) => updateUnit(index, { project: e.target.value })} /></Field>
-                  </>
-                ) : (
-                  <button type="button" onClick={() => updateUnit(index, { showAdvanced: true })}>Atur harga grosir/proyek (opsional)</button>
-                )}
+                <Field label="Harga beli (Rp)"><input inputMode="numeric" value={unit.purchasePrice} onChange={(e) => updateUnit(index, { purchasePrice: e.target.value })} required /></Field>
+                <Field label="Harga jual (Rp)"><input inputMode="numeric" value={unit.sellPrice} onChange={(e) => updateUnit(index, { sellPrice: e.target.value })} required /></Field>
                 {form.units.length > 1 && <button type="button" onClick={() => removeUnit(index)}>Hapus Satuan</button>}
               </fieldset>
             ))}
@@ -312,7 +294,7 @@ export function ProductsPage() {
                 <td>
                   {product.units.map((unit) => (
                     <div key={unit.id}>
-                      {unit.name}{unit.isDefault ? ' (default)' : ''}{product.itemType === 'goods' ? ` = ${formatQty(unit.conversionFactorMilli)} ${product.baseUnit}` : ''} — {unit.prices.retail === null ? '-' : formatRupiah(unit.prices.retail)}
+                      {unit.name}{unit.isDefault ? ' (default)' : ''}{product.itemType === 'goods' ? ` = ${formatQty(unit.conversionFactorMilli)} ${product.baseUnit}` : ''} — beli {formatRupiah(unit.purchasePrice)} / jual {formatRupiah(unit.sellPrice)}
                     </div>
                   ))}
                 </td>
@@ -426,11 +408,6 @@ export function CustomersPage() {
             <Field label="Nama pelanggan"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required minLength={2} /></Field>
             <Field label="Telepon"><input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
             <Field label="Alamat"><input value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} /></Field>
-            <Field label="Kategori harga">
-              <select value={form.priceLevel} onChange={(e) => setForm((f) => ({ ...f, priceLevel: e.target.value as CustomerForm['priceLevel'] }))}>
-                <option value="retail">Eceran</option><option value="wholesale">Grosir</option><option value="project">Proyek</option>
-              </select>
-            </Field>
             <Field label="Batas bon (Rp; 0 = tanpa batas khusus)"><input inputMode="numeric" value={form.creditLimit} onChange={(e) => setForm((f) => ({ ...f, creditLimit: e.target.value }))} /></Field>
             <Field label="Tempo pembayaran (hari)"><input type="number" min="0" max="365" value={form.creditTermDays} onChange={(e) => setForm((f) => ({ ...f, creditTermDays: e.target.value }))} /></Field>
             <label><input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} /> Aktif</label>
@@ -442,12 +419,11 @@ export function CustomersPage() {
       )}
       {customers.length === 0 ? <p>Belum ada pelanggan.</p> : (
         <table>
-          <thead><tr><th>Nama</th><th>Telepon</th><th>Alamat</th><th>Harga</th><th>Batas bon</th><th>Tempo</th><th>Status</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Nama</th><th>Telepon</th><th>Alamat</th><th>Batas bon</th><th>Tempo</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody>
             {customers.map((customer) => (
               <tr key={customer.id}>
                 <td>{customer.name}</td><td>{customer.phone ?? '-'}</td><td>{customer.address ?? '-'}</td>
-                <td>{customer.priceLevel === 'retail' ? 'Eceran' : customer.priceLevel === 'wholesale' ? 'Grosir' : 'Proyek'}</td>
                 <td className="num">{customer.creditLimit === 0 ? 'Tanpa batas khusus' : formatRupiah(customer.creditLimit)}</td>
                 <td>{customer.creditTermDays} hari</td><td>{customer.isActive ? 'Aktif' : 'Nonaktif'}</td>
                 <td>

@@ -231,17 +231,10 @@ export function StockPage() {
 
 // ---------------------------------------------------------------- POS
 
-type UnitPrice = { retail: number | null; wholesale: number | null; project: number | null };
-type ProductUnit = { id: string; name: string; conversionFactorMilli: number; isDefault: boolean; prices: UnitPrice };
+type ProductUnit = { id: string; name: string; conversionFactorMilli: number; isDefault: boolean; purchasePrice: number; sellPrice: number };
 type PosProduct = { id: string; sku: string; name: string; itemType: 'goods' | 'service'; baseUnit: string | null; isActive: boolean; units: ProductUnit[] };
-type PosCustomer = { id: string; name: string; priceLevel: 'retail' | 'wholesale' | 'project'; isActive: boolean };
+type PosCustomer = { id: string; name: string; isActive: boolean };
 type CartLine = { productId: string; productUnitId: string; qtyMilli: number };
-
-function unitPriceForLevel(unit: ProductUnit, level: PosCustomer['priceLevel']): number | null {
-  if (level === 'wholesale' && unit.prices.wholesale !== null) return unit.prices.wholesale;
-  if (level === 'project' && unit.prices.project !== null) return unit.prices.project;
-  return unit.prices.retail;
-}
 
 export function PosPage() {
   const { session, store, storeBase } = useStoreCtx();
@@ -252,6 +245,7 @@ export function PosPage() {
   const canStock = can(p, 'store.stock.view');
   const canProducts = can(p, 'tenant.catalog.view');
   const canCustomers = can(p, 'tenant.customers.view');
+  const canDiscount = can(p, 'store.sales.discount');
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [customers, setCustomers] = useState<PosCustomer[]>([]);
   const [stockMap, setStockMap] = useState<Map<string, number>>(new Map());
@@ -264,6 +258,7 @@ export function PosPage() {
   const [customerId, setCustomerId] = useState('');
   const [saleType, setSaleType] = useState<'cash' | 'credit'>(canCash ? 'cash' : 'credit');
   const [cashReceived, setCashReceived] = useState('');
+  const [discount, setDiscount] = useState('');
   const [downPayment, setDownPayment] = useState('');
   const [dueDate, setDueDate] = useState(jakartaDateString(new Date(Date.now() + 14 * 86400000)));
   const [idempotencyKey, setIdempotencyKey] = useState(() => newKey('sale'));
@@ -288,7 +283,6 @@ export function PosPage() {
   }, []);
 
   const selectedCustomer = customers.find((customer) => customer.id === customerId) ?? null;
-  const priceLevel = selectedCustomer?.priceLevel ?? 'retail';
   const visibleProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return products;
@@ -299,17 +293,19 @@ export function PosPage() {
     const product = products.find((item) => item.id === line.productId);
     const unit = product?.units.find((item) => item.id === line.productUnitId);
     if (!product || !unit) return null;
-    const unitPrice = unitPriceForLevel(unit, priceLevel) ?? 0;
+    const unitPrice = unit.sellPrice;
     let calc = { qtyBaseMilli: 0, lineTotal: 0 };
     try { calc = calculateLine(line.qtyMilli, unit.conversionFactorMilli, unitPrice); } catch { return null; }
     return { ...line, product, unit, unitPrice, ...calc };
   }).filter((row): row is NonNullable<typeof row> => row !== null);
-  const total = cartDetails.reduce((sum, row) => sum + row.lineTotal, 0);
+  const grossTotal = cartDetails.reduce((sum, row) => sum + row.lineTotal, 0);
+  const discountValue = discount.trim() === '' ? 0 : parseRupiahInput(discount);
+  const appliedDiscount = discountValue !== null && discountValue <= grossTotal ? discountValue : 0;
+  const total = grossTotal - appliedDiscount;
 
   function resolveUnit(product: PosProduct, unit: ProductUnit): number {
-    const price = unitPriceForLevel(unit, priceLevel);
-    if (price === null) throw new Error(`Harga untuk ${product.name} satuan ${unit.name} belum diatur.`);
-    return price;
+    if (unit.sellPrice <= 0) throw new Error(`Harga jual ${product.name} satuan ${unit.name} belum diatur.`);
+    return unit.sellPrice;
   }
 
   function addToCart(product: PosProduct, unit: ProductUnit) {
@@ -355,6 +351,13 @@ export function PosPage() {
       saleType,
       items: cart,
     };
+    if (discount.trim()) {
+      const discountAmount = parseRupiahInput(discount);
+      if (discountAmount === null) { setError('Diskon tidak valid. Isi angka Rupiah.'); return; }
+      if (discountAmount > grossTotal) { setError('Diskon tidak boleh melebihi subtotal belanja.'); return; }
+      if (discountAmount > 0 && !canDiscount) { setError('Anda tidak memiliki izin memberi diskon.'); return; }
+      body.discount = discountAmount;
+    }
     if (saleType === 'cash') {
       cashValue = parseRupiahInput(cashReceived);
       if (cashValue === null) { setError('Uang diterima tidak valid. Isi angka Rupiah, misalnya 150000.'); return; }
@@ -375,6 +378,7 @@ export function PosPage() {
       setCart([]);
       setCashReceived('');
       setDownPayment('');
+      setDiscount('');
       navigate(`${storeBase}/sales/${result.sale.id}`);
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -405,10 +409,9 @@ export function PosPage() {
                 {product.itemType === 'goods' && <p className="muted">Stok tersedia: {formatQty(stockMap.get(product.id) ?? 0)} {product.baseUnit}</p>}
                 {product.itemType === 'service' && <p className="muted">Jasa — tanpa stok</p>}
                 {product.units.map((unit) => {
-                  const price = unitPriceForLevel(unit, priceLevel);
                   return (
                     <div key={unit.id}>
-                      <strong>{unit.name}</strong>{product.itemType === 'goods' ? ` (1 ${unit.name} = ${formatQty(unit.conversionFactorMilli)} ${product.baseUnit})` : ''} — {price === null ? 'harga belum diatur' : formatRupiah(price)}{' '}
+                      <strong>{unit.name}</strong>{product.itemType === 'goods' ? ` (1 ${unit.name} = ${formatQty(unit.conversionFactorMilli)} ${product.baseUnit})` : ''} — {unit.sellPrice > 0 ? formatRupiah(unit.sellPrice) : 'harga jual belum diatur'}{' '}
                       <input type="number" min="0" step="0.001" style={{ width: 80 }} value={qtyInputs[unit.id] ?? ''} onChange={(e) => setQtyInputs((c) => ({ ...c, [unit.id]: e.target.value }))} aria-label={`Jumlah ${product.name} ${unit.name}`} />{' '}
                       <button type="button" onClick={() => addToCart(product, unit)}>Tambah</button>
                     </div>
@@ -443,11 +446,11 @@ export function PosPage() {
                 </select>
               </Field>
             </p>
-            {selectedCustomer && <p className="muted">Kategori harga pelanggan: {selectedCustomer.priceLevel === 'retail' ? 'Eceran' : selectedCustomer.priceLevel === 'wholesale' ? 'Grosir' : 'Proyek'}. Harga khusus pelanggan dan harga khusus toko dihitung server saat transaksi.</p>}
             <p>
               <label><input type="radio" name="saleType" value="cash" checked={saleType === 'cash'} disabled={!canCash} onChange={() => setSaleType('cash')} /> Tunai</label>{' '}
               <label><input type="radio" name="saleType" value="credit" checked={saleType === 'credit'} disabled={!canCredit} onChange={() => setSaleType('credit')} /> Bon</label>
             </p>
+            {canDiscount && <p><Field label="Diskon (Rp, opsional)"><input inputMode="numeric" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field></p>}
             {saleType === 'cash' ? (
               <p>
                 <Field label="Uang diterima (Rp)"><input inputMode="numeric" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} placeholder={`minimal ${total}`} /></Field>
@@ -459,7 +462,7 @@ export function PosPage() {
                 <Field label="Jatuh tempo"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
               </p>
             )}
-            <p><strong>Total: {formatRupiah(total)}</strong></p>
+            <p>Subtotal: {formatRupiah(grossTotal)}{discountValue !== null && discountValue > 0 ? ` − Diskon: ${formatRupiah(appliedDiscount)}` : ''}<br /><strong>Total: {formatRupiah(total)}</strong></p>
             <button type="submit" disabled={busy || cart.length === 0}>{busy ? 'Menyimpan...' : 'Simpan Penjualan'}</button>
           </div>
         </div>
@@ -499,6 +502,7 @@ type SaleDetail = {
   saleType: 'cash' | 'credit';
   subtotal: number;
   total: number;
+  discount: number;
   paidAmount: number;
   returnedTotal: number;
   remaining: number;
@@ -650,6 +654,8 @@ export function ReceiptPage() {
       </table>
       <table>
         <tbody>
+          <tr><th>Subtotal</th><td className="num">{formatRupiah(sale.subtotal)}</td></tr>
+          {sale.discount > 0 && <tr><th>Diskon</th><td className="num">− {formatRupiah(sale.discount)}</td></tr>}
           <tr><th>Total</th><td className="num">{formatRupiah(sale.total)}</td></tr>
           {sale.returnedTotal > 0 && <tr><th>Nilai retur</th><td className="num">{formatRupiah(sale.returnedTotal)}</td></tr>}
           <tr><th>Sudah dibayar / DP</th><td className="num">{formatRupiah(sale.paidAmount)}</td></tr>
