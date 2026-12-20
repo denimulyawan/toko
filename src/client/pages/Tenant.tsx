@@ -254,6 +254,7 @@ export function StoresPage() {
               <td>{store.code}</td><td>{store.name}</td><td>{store.address ?? '-'}</td><td>{store.phone ?? '-'}</td>
               <td>{store.isActive ? 'Aktif' : 'Nonaktif'}</td>
               <td>
+                {store.isActive && <Link className="button-link" to={`${basePath}/stores/${store.id}`}>Masuk Toko</Link>}{' '}
                 {canManage && (
                   <button type="button" disabled={busy} onClick={() => { setEditingId(store.id); setForm({ code: store.code, name: store.name, address: store.address ?? '', phone: store.phone ?? '' }); }}>Ubah</button>
                 )}{' '}
