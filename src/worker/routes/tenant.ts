@@ -25,9 +25,11 @@ import { isPermissionSubset, isTenantPermission, unknownPermissions } from '../.
 import { normalizeEmail } from '../../shared/domain';
 import { catalogRoutes } from './catalog';
 import { purchasesRoutes } from './purchases';
+import { purchaseReturnsRoutes } from './purchase-returns';
 import { returnsRoutes } from './returns';
 import { salesRoutes } from './sales';
 import { stockRoutes } from './stock';
+import { voidsRoutes } from './voids';
 
 const idSchema = z.string().min(1).max(100);
 const emailSchema = z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Email tidak valid.');
@@ -545,5 +547,7 @@ tenantRoutes.route('/', stockRoutes);
 tenantRoutes.route('/', salesRoutes);
 tenantRoutes.route('/', purchasesRoutes);
 tenantRoutes.route('/', returnsRoutes);
+tenantRoutes.route('/', voidsRoutes);
+tenantRoutes.route('/', purchaseReturnsRoutes);
 
 // Modul operasional toko ditambahkan pada tahap implementasi berikutnya.

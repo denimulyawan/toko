@@ -112,7 +112,7 @@ function mapSale(row: SaleRow, items?: SaleItemRow[], payments?: PaymentRow[]) {
     total: row.total,
     paidAmount: row.paid_amount,
     returnedTotal: row.returned_total,
-    remaining: Math.max(0, row.total - row.returned_total - row.paid_amount),
+    remaining: row.status === 'voided' ? 0 : Math.max(0, row.total - row.returned_total - row.paid_amount),
     cashReceived: row.cash_received,
     changeAmount: row.change_amount,
     dueDate: row.due_date,
@@ -149,7 +149,7 @@ function mapSale(row: SaleRow, items?: SaleItemRow[], payments?: PaymentRow[]) {
   };
 }
 
-async function loadSale(db: D1Database, id: string) {
+export async function loadSale(db: D1Database, id: string) {
   const row = await one<SaleRow>(db, `${SALE_SELECT} WHERE s.id = ?`, id);
   if (!row) return null;
   const items = await all<SaleItemRow>(db, 'SELECT * FROM sale_items WHERE sale_id = ? ORDER BY rowid', id);

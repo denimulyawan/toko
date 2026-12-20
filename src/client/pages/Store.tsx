@@ -119,6 +119,7 @@ export function StockPage() {
   const canView = can(p, 'store.stock.view');
   const canOpening = can(p, 'store.stock.opening');
   const canAdjust = can(p, 'store.stock.adjust');
+  const canOpname = can(p, 'store.stock.opname');
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +127,8 @@ export function StockPage() {
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState({ productId: '', qty: '', note: '' });
   const [adjust, setAdjust] = useState({ productId: '', qty: '', note: '' });
+  const [opname, setOpname] = useState({ productId: '', counted: '', note: '' });
+  const [opnameKey, setOpnameKey] = useState(() => newKey('opname'));
 
   async function load() {
     setLoading(true); setError(null);
@@ -164,6 +167,24 @@ export function StockPage() {
       await api(`/api/tenant/stores/${store.id}/stocks/adjust`, { method: 'POST', body: { productId: adjust.productId, qtyMilli, note: adjust.note.trim() } });
       setMessage('Penyesuaian stok berhasil dicatat.');
       setAdjust({ productId: '', qty: '', note: '' });
+      await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitOpname(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const countedQtyMilli = parseQtyInput(opname.counted);
+      if (countedQtyMilli === null) throw new Error('Jumlah hitung fisik tidak valid. Isi angka tidak negatif, maksimal 3 desimal.');
+      if (!opname.productId) throw new Error('Pilih barang terlebih dahulu.');
+      if (opname.note.trim().length < 3) throw new Error('Catatan alasan opname wajib diisi minimal 3 karakter.');
+      const result = await api<{ differenceMilli: number; qtyMilli: number }>(`/api/tenant/stores/${store.id}/stocks/opname`, {
+        method: 'POST', body: { idempotencyKey: opnameKey, productId: opname.productId, countedQtyMilli, note: opname.note.trim() },
+      });
+      setMessage(`Opname tercatat. Selisih ${formatQty(result.differenceMilli)} satuan dasar; stok sekarang ${formatQty(result.qtyMilli)}.`);
+      setOpname({ productId: '', counted: '', note: '' }); setOpnameKey(newKey('opname'));
       await load();
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -230,6 +251,27 @@ export function StockPage() {
               <input value={adjust.note} onChange={(e) => setAdjust((a) => ({ ...a, note: e.target.value }))} required maxLength={300} />
             </Field>{' '}
             <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Penyesuaian'}</button>
+          </form>
+        </fieldset>
+      )}
+      {canOpname && (
+        <fieldset>
+          <legend>Stok Opname</legend>
+          <p className="muted">Isi jumlah fisik hasil hitung dalam satuan dasar. Sistem mencatat selisih terhadap saldo buku dan memposting penyesuaian opname beralasan.</p>
+          <form onSubmit={submitOpname}>
+            <Field label="Barang untuk opname">
+              <select value={opname.productId} onChange={(e) => setOpname((o) => ({ ...o, productId: e.target.value }))} required>
+                <option value="">Pilih barang</option>
+                {stocks.map((row) => <option key={row.productId} value={row.productId}>{row.sku} — {row.name} ({row.baseUnit}) — system {formatQty(row.qtyMilli)}</option>)}
+              </select>
+            </Field>{' '}
+            <Field label="Jumlah fisik hasil hitung (satuan dasar)">
+              <input type="number" min="0" step="0.001" value={opname.counted} onChange={(e) => setOpname((o) => ({ ...o, counted: e.target.value }))} required />
+            </Field>{' '}
+            <Field label="Catatan alasan opname">
+              <input value={opname.note} onChange={(e) => setOpname((o) => ({ ...o, note: e.target.value }))} required maxLength={300} />
+            </Field>{' '}
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Opname'}</button>
           </form>
         </fieldset>
       )}
@@ -548,6 +590,9 @@ export function ReceiptPage() {
   const [returnReason, setReturnReason] = useState('');
   const [returnKey, setReturnKey] = useState(() => newKey('ret'));
   const canReturn = can(session.user.permissions, 'store.sales.return');
+  const canVoid = can(session.user.permissions, 'store.sales.void');
+  const [voidReason, setVoidReason] = useState('');
+  const [voidKey, setVoidKey] = useState(() => newKey('void'));
 
   async function fetchData() {
     const [saleData, returnData] = await Promise.all([
@@ -591,6 +636,24 @@ export function ReceiptPage() {
       if (ret.customerCreditAmount > 0) info += ` Kelebihan retur ${formatRupiah(ret.customerCreditAmount)} menjadi kredit pelanggan.`;
       setMessage(info);
       setReturnQty({}); setReturnRestock({}); setReturnReason(''); setReturnKey(newKey('ret'));
+      await fetchData();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitVoid(event: FormEvent) {
+    event.preventDefault();
+    if (!sale) return;
+    if (!window.confirm(`Batalkan nota ${sale.invoiceNo}? Stok akan dikembalikan dan nota ditandai batal. Tindakan ini tidak menghapus nota.`)) return;
+    setError(null); setMessage(null);
+    if (voidReason.trim().length < 3) { setError('Alasan pembatalan wajib diisi minimal 3 karakter.'); return; }
+    setBusy(true);
+    try {
+      const result = await api<{ voidNo?: string }>(`/api/tenant/stores/${store.id}/sales/${sale.id}/void`, {
+        method: 'POST', body: { idempotencyKey: voidKey, reason: voidReason.trim() },
+      });
+      setMessage(`Nota ${sale.invoiceNo} berhasil dibatalkan${result.voidNo ? ` (${result.voidNo})` : ''}. Stok sudah dikembalikan.`);
+      setVoidReason(''); setVoidKey(newKey('void'));
       await fetchData();
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -712,6 +775,20 @@ export function ReceiptPage() {
             <Field label="Alasan retur"><input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required maxLength={500} /></Field>{' '}
             <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Retur Penjualan'}</button>
           </form>
+        </fieldset>
+      )}
+      {canVoid && sale.status === 'posted' && (
+        <fieldset className="no-print">
+          <legend>Batalkan Nota (Void)</legend>
+          {returns.length > 0 ? (
+            <p className="muted">Nota ini sudah memiliki retur, jadi tidak dapat dibatalkan. Gunakan retur atau koreksi berikutnya.</p>
+          ) : (
+            <form onSubmit={submitVoid}>
+              <p className="muted">Pembatalan hanya untuk nota salah posting. Stok dikembalikan; nota tetap tersimpan berstatus batal; pembayaran atas nota ini dicatat untuk pengembalian.</p>
+              <Field label="Alasan pembatalan nota"><input value={voidReason} onChange={(e) => setVoidReason(e.target.value)} required maxLength={500} /></Field>{' '}
+              <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Batalkan Nota'}</button>
+            </form>
+          )}
         </fieldset>
       )}
     </>

@@ -36,6 +36,7 @@ type PurchaseRow = {
   status: 'open' | 'partial' | 'received' | 'cancelled';
   total: number;
   received_total: number;
+  returned_total: number;
   paid_amount: number;
   note: string | null;
   created_by: string;
@@ -92,7 +93,7 @@ type SupplierPaymentRow = {
 
 const PURCHASE_SELECT = `SELECT p.id, p.purchase_no, p.idempotency_key, p.store_id, st.code AS store_code, st.name AS store_name,
   p.supplier_id, sp.name AS supplier_name, p.purchase_date, p.due_date, p.status,
-  p.total, p.received_total, p.paid_amount, p.note, p.created_by, p.created_by_name, p.created_at, p.updated_at
+  p.total, p.received_total, p.returned_total, p.paid_amount, p.note, p.created_by, p.created_by_name, p.created_at, p.updated_at
   FROM purchases p JOIN stores st ON st.id = p.store_id JOIN suppliers sp ON sp.id = p.supplier_id`;
 
 async function loadPurchase(db: D1Database, id: string) {
@@ -112,6 +113,20 @@ async function loadPurchase(db: D1Database, id: string) {
      WHERE a.purchase_id = ? ORDER BY sp.created_at, sp.id`,
     id,
   );
+  const returns = await all<{ id: string; return_no: string; reason: string; total: number; supplier_credit_amount: number; created_by_name: string; created_at: string }>(
+    db,
+    'SELECT id, return_no, reason, total, supplier_credit_amount, created_by_name, created_at FROM purchase_returns WHERE purchase_id = ? ORDER BY created_at, id',
+    id,
+  );
+  const returnItems = await all<{ return_id: string; purchase_item_id: string; qty_milli: number; unit_cost: number; line_total: number }>(
+    db,
+    `SELECT pri.return_id, pri.purchase_item_id, pri.qty_milli, pri.unit_cost, pri.line_total
+     FROM purchase_return_items pri JOIN purchase_returns pr ON pr.id = pri.return_id
+     WHERE pr.purchase_id = ? ORDER BY pri.created_at, pri.id`,
+    id,
+  );
+  const returnedByItem = new Map<string, number>();
+  for (const row of returnItems) returnedByItem.set(row.purchase_item_id, (returnedByItem.get(row.purchase_item_id) ?? 0) + row.qty_milli);
   return {
     id: row.id,
     purchaseNo: row.purchase_no,
@@ -125,8 +140,9 @@ async function loadPurchase(db: D1Database, id: string) {
     status: row.status,
     total: row.total,
     receivedTotal: row.received_total,
+    returnedTotal: row.returned_total,
     paidAmount: row.paid_amount,
-    remaining: row.received_total - row.paid_amount,
+    remaining: Math.max(0, row.received_total - row.returned_total - row.paid_amount),
     note: row.note,
     createdByName: row.created_by_name,
     createdAt: row.created_at,
@@ -142,6 +158,7 @@ async function loadPurchase(db: D1Database, id: string) {
       conversionFactorMilli: item.conversion_factor_milli,
       qtyMilli: item.qty_milli,
       qtyReceivedMilli: item.qty_received_milli,
+      qtyReturnedMilli: returnedByItem.get(item.id) ?? 0,
       unitCost: item.unit_cost,
       lineTotal: item.line_total,
     })),
@@ -169,6 +186,18 @@ async function loadPurchase(db: D1Database, id: string) {
       note: payment.note,
       paidByName: payment.paid_by_name,
       createdAt: payment.created_at,
+    })),
+    returns: returns.map((row) => ({
+      id: row.id,
+      returnNo: row.return_no,
+      reason: row.reason,
+      total: row.total,
+      supplierCreditAmount: row.supplier_credit_amount,
+      createdByName: row.created_by_name,
+      createdAt: row.created_at,
+      items: returnItems
+        .filter((item) => item.return_id === row.id)
+        .map((item) => ({ purchaseItemId: item.purchase_item_id, qtyMilli: item.qty_milli, unitCost: item.unit_cost, lineTotal: item.line_total })),
     })),
   };
 }
@@ -448,7 +477,7 @@ purchasesRoutes.post('/stores/:storeId/purchases/:purchaseId/payments', async (c
   }
   const purchase = await one<PurchaseRow>(access.db, `${PURCHASE_SELECT} WHERE p.id = ?`, purchaseId);
   if (!purchase || purchase.store_id !== store.id) throw new AppError(404, 'PURCHASE_NOT_FOUND', 'Pembelian tidak ditemukan di toko ini.');
-  const remaining = purchase.received_total - purchase.paid_amount;
+  const remaining = Math.max(0, purchase.received_total - purchase.returned_total - purchase.paid_amount);
   if (remaining <= 0) throw new AppError(409, 'PAYABLE_NONE', 'Pembelian ini tidak memiliki utang yang perlu dibayar.');
   if (body.amount > remaining) throw new AppError(400, 'PAYMENT_EXCEEDS_REMAINING', `Nominal melebihi sisa utang sebesar ${remaining}.`);
   const paymentId = uuid();

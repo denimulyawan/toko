@@ -18,6 +18,7 @@ type PurchaseItem = {
   conversionFactorMilli: number;
   qtyMilli: number;
   qtyReceivedMilli: number;
+  qtyReturnedMilli: number;
   unitCost: number;
   lineTotal: number;
 };
@@ -30,6 +31,16 @@ type Receipt = {
   items: { id: string; purchaseItemId: string; qtyMilli: number; unitCost: number; lineTotal: number }[];
 };
 type Payment = { id: string; amount: number; method: string; note: string | null; paidByName: string; createdAt: string };
+type PurchaseReturn = {
+  id: string;
+  returnNo: string;
+  reason: string;
+  total: number;
+  supplierCreditAmount: number;
+  createdByName: string;
+  createdAt: string;
+  items: { purchaseItemId: string; qtyMilli: number; unitCost: number; lineTotal: number }[];
+};
 type Purchase = {
   id: string;
   purchaseNo: string;
@@ -40,6 +51,7 @@ type Purchase = {
   status: 'open' | 'partial' | 'received' | 'cancelled';
   total: number;
   receivedTotal: number;
+  returnedTotal: number;
   paidAmount: number;
   remaining: number;
   note: string | null;
@@ -48,6 +60,7 @@ type Purchase = {
   items: PurchaseItem[];
   receipts: Receipt[];
   payments: Payment[];
+  returns: PurchaseReturn[];
 };
 
 function qtyToInput(qtyMilli: number): string {
@@ -225,6 +238,7 @@ export function PurchaseDetailPage() {
   const p = session.user.permissions;
   const canManage = can(p, 'store.purchases.manage');
   const canPay = can(p, 'store.payables.pay');
+  const canReturn = can(p, 'store.purchases.return');
   const [purchase, setPurchase] = useState<Purchase | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -237,6 +251,9 @@ export function PurchaseDetailPage() {
   const [method, setMethod] = useState<'cash' | 'transfer' | 'qris' | 'other'>('cash');
   const [payNote, setPayNote] = useState('');
   const [payKey, setPayKey] = useState(() => newKey('pay'));
+  const [returnQty, setReturnQty] = useState<Record<string, string>>({});
+  const [returnReason, setReturnReason] = useState('');
+  const [returnKey, setReturnKey] = useState(() => newKey('pr'));
 
   async function load() {
     setLoading(true); setError(null);
@@ -304,6 +321,32 @@ export function PurchaseDetailPage() {
     finally { setBusy(false); }
   }
 
+  async function submitReturn(event: FormEvent) {
+    event.preventDefault();
+    if (!purchase) return;
+    setError(null); setMessage(null);
+    const items: { purchaseItemId: string; qtyMilli: number }[] = [];
+    for (const item of purchase.items) {
+      const text = returnQty[item.id]?.trim() ?? '';
+      if (!text) continue;
+      const qtyMilli = parseQtyInput(text);
+      if (!qtyMilli) { setError(`Jumlah retur ${item.productName} tidak valid.`); return; }
+      items.push({ purchaseItemId: item.id, qtyMilli });
+    }
+    if (items.length === 0) { setError('Isi jumlah retur untuk minimal satu barang.'); return; }
+    if (returnReason.trim().length < 3) { setError('Alasan retur pembelian wajib diisi minimal 3 karakter.'); return; }
+    setBusy(true);
+    try {
+      await api(`/api/tenant/stores/${store.id}/purchases/${purchase.id}/returns`, {
+        method: 'POST', body: { idempotencyKey: returnKey, reason: returnReason.trim(), items },
+      });
+      setReturnQty({}); setReturnReason(''); setReturnKey(newKey('pr'));
+      setMessage('Retur pembelian berhasil dicatat. Stok dan utang pemasok sudah diperbarui.');
+      await load();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
   if (loading) return <Loading />;
   if (!purchase) return <><PageTitle>Detail Pembelian</PageTitle><ErrorBox>{error ?? 'Pembelian tidak ditemukan.'}</ErrorBox><p><Link to={`${storeBase}/purchases`}>← Daftar Pembelian</Link></p></>;
   const itemNames = new Map(purchase.items.map((item) => [item.id, item]));
@@ -322,6 +365,7 @@ export function PurchaseDetailPage() {
           <tr><th>Status</th><td>{statusLabel(purchase.status)}</td></tr>
           <tr><th>Total pesanan</th><td className="num">{formatRupiah(purchase.total)}</td></tr>
           <tr><th>Sudah diterima</th><td className="num">{formatRupiah(purchase.receivedTotal)}</td></tr>
+          {purchase.returnedTotal > 0 && <tr><th>Nilai retur pembelian</th><td className="num">{formatRupiah(purchase.returnedTotal)}</td></tr>}
           <tr><th>Sudah dibayar</th><td className="num">{formatRupiah(purchase.paidAmount)}</td></tr>
           <tr><th>Sisa utang</th><td className="num">{formatRupiah(purchase.remaining)}</td></tr>
           <tr><th>Catatan</th><td>{purchase.note ?? '-'}</td></tr>
@@ -331,13 +375,14 @@ export function PurchaseDetailPage() {
 
       <h2>Barang</h2>
       <table>
-        <thead><tr><th>Barang</th><th>Dipesan</th><th>Diterima</th><th>Sisa</th><th>Harga beli</th><th>Total pesanan</th></tr></thead>
+        <thead><tr><th>Barang</th><th>Dipesan</th><th>Diterima</th><th>Diretur</th><th>Sisa</th><th>Harga beli</th><th>Total pesanan</th></tr></thead>
         <tbody>
           {purchase.items.map((item) => (
             <tr key={item.id}>
               <td>{item.productName}<br /><span className="muted">{item.sku} · {item.unitName}{item.baseUnit ? ` (1 = ${formatQty(item.conversionFactorMilli)} ${item.baseUnit})` : ''}</span></td>
               <td>{formatQty(item.qtyMilli)} {item.unitName}</td>
               <td>{formatQty(item.qtyReceivedMilli)} {item.unitName}</td>
+              <td>{formatQty(item.qtyReturnedMilli)} {item.unitName}</td>
               <td>{formatQty(item.qtyMilli - item.qtyReceivedMilli)} {item.unitName}</td>
               <td className="num">{formatRupiah(item.unitCost)}</td>
               <td className="num">{formatRupiah(item.lineTotal)}</td>
@@ -383,6 +428,25 @@ export function PurchaseDetailPage() {
         </fieldset>
       )}
 
+      {canReturn && purchase.items.some((item) => item.qtyReceivedMilli - item.qtyReturnedMilli > 0) && (
+        <fieldset>
+          <legend>Retur ke Pemasok</legend>
+          <p className="muted">Kuantitas tidak boleh melebihi barang yang sudah diterima dan belum diretur. Stok toko harus mencukupi; barang yang sudah terjual tidak bisa diretur ke pemasok. Nilai retur mengurangi utang, dan kelebihannya menjadi kredit pemasok.</p>
+          <form onSubmit={submitReturn}>
+            {purchase.items.filter((item) => item.qtyReceivedMilli - item.qtyReturnedMilli > 0).map((item) => (
+              <div key={item.id}>
+                <strong>{item.productName}</strong> ({item.unitName}) — tersisa {formatQty(item.qtyReceivedMilli - item.qtyReturnedMilli)} {item.unitName} yang dapat diretur {' '}
+                <Field label={`Jumlah retur pembelian ${item.productName}`}>
+                  <input type="number" min="0.001" step="0.001" value={returnQty[item.id] ?? ''} onChange={(e) => setReturnQty((current) => ({ ...current, [item.id]: e.target.value }))} />
+                </Field>
+              </div>
+            ))}
+            <Field label="Alasan retur pembelian"><input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required maxLength={500} /></Field>{' '}
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Catat Retur Pembelian'}</button>
+          </form>
+        </fieldset>
+      )}
+
       {purchase.receipts.length > 0 && (
         <>
           <h2>Riwayat Penerimaan</h2>
@@ -410,6 +474,23 @@ export function PurchaseDetailPage() {
               ))}
             </tbody>
           </table>
+        </>
+      )}
+      {purchase.returns.length > 0 && (
+        <>
+          <h2>Riwayat Retur Pembelian</h2>
+          {purchase.returns.map((ret) => (
+            <div key={ret.id}>
+              <p><strong>{ret.returnNo}</strong> — {formatDateTime(ret.createdAt)} oleh {ret.createdByName} — {ret.reason}</p>
+              <ul>
+                {ret.items.map((item, index) => {
+                  const purchaseItem = itemNames.get(item.purchaseItemId);
+                  return <li key={index}>{purchaseItem?.productName ?? item.purchaseItemId}: {formatQty(item.qtyMilli)} {purchaseItem?.unitName ?? ''} × {formatRupiah(item.unitCost)} = {formatRupiah(item.lineTotal)}</li>;
+                })}
+              </ul>
+              <p>Nilai retur: {formatRupiah(ret.total)}{ret.supplierCreditAmount > 0 ? ` · Kredit pemasok: ${formatRupiah(ret.supplierCreditAmount)}` : ''}</p>
+            </div>
+          ))}
         </>
       )}
     </>

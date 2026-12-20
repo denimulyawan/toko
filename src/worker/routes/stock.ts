@@ -4,7 +4,7 @@ import type { AppEnv, TenantAccess } from '../types';
 import { requireStoreAccess } from '../lib/auth';
 import { auditStatement } from '../lib/audit';
 import { uuid } from '../lib/crypto';
-import { all, nowIso, one } from '../lib/db';
+import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
 import { MAX_QTY_MILLI } from '../../shared/domain';
 
@@ -162,4 +162,60 @@ stockRoutes.post('/stores/:storeId/stocks/adjust', async (c) => {
     throw error;
   }
   return ok(c, { productId: product.id, storeId: store.id, ...(await currentStock(access, store.id, product.id)) });
+});
+
+const opnameSchema = z.object({
+  idempotencyKey: z.string().trim().min(8).max(120),
+  productId: z.string().min(1).max(100),
+  countedQtyMilli: z.number().int('Jumlah hitung fisik harus bilangan bulat berskala 1000.').min(0, 'Jumlah hitung fisik tidak boleh negatif.').max(MAX_QTY_MILLI),
+  note: z.string().trim().min(3, 'Catatan alasan opname wajib diisi.').max(300),
+});
+
+stockRoutes.post('/stores/:storeId/stocks/opname', async (c) => {
+  const access = c.get('tenantAccess');
+  requirePermission(access, 'store.stock.opname');
+  const store = await requireStoreAccess(access, c.req.param('storeId'));
+  const body = await readJson(c, opnameSchema);
+  const existing = await one<{ id: string; store_id: string }>(access.db, 'SELECT id, store_id FROM stock_opnames WHERE idempotency_key = ?', body.idempotencyKey);
+  if (existing) {
+    if (existing.store_id === store.id) return ok(c, { opnameId: existing.id, idempotent: true });
+    throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'Kunci idempotensi sudah dipakai opname lain.');
+  }
+  const product = await one<{ id: string; name: string; item_type: string; base_unit: string }>(access.db, 'SELECT id, name, item_type, base_unit FROM products WHERE id = ?', body.productId);
+  if (!product) throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Barang tidak ditemukan.');
+  if (product.item_type !== 'goods') throw new AppError(400, 'NOT_STOCK_ITEM', 'Barang jasa tidak memiliki stok.');
+  const before = await currentStock(access, store.id, body.productId);
+  const differenceMilli = body.countedQtyMilli - before.qtyMilli;
+  const opnameId = uuid();
+  const now = nowIso();
+  const statements: D1PreparedStatement[] = [
+    access.db
+      .prepare('INSERT INTO stock_opnames (id, idempotency_key, store_id, product_id, counted_qty_milli, system_qty_milli, difference_milli, note, created_by, created_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(opnameId, body.idempotencyKey, store.id, product.id, body.countedQtyMilli, before.qtyMilli, differenceMilli, body.note, access.user.id, access.user.name, now),
+  ];
+  if (differenceMilli !== 0) {
+    statements.push(
+      access.db
+        .prepare(`INSERT INTO stock_movements (id, store_id, product_id, qty_milli, movement_type, ref_type, ref_id, note, allow_negative, created_by, created_at)
+                  VALUES (?, ?, ?, ?, 'opname', 'stock_opname', ?, ?, 0, ?, ?)`)
+        .bind(uuid(), store.id, product.id, differenceMilli, opnameId, body.note, access.user.id, now),
+    );
+  }
+  statements.push(
+    auditStatement(access.db, {
+      actorType: auditType(access), actorId: access.user.id, actorName: access.user.name,
+      action: 'stock.opname', entityType: 'stock', entityId: `${store.id}:${product.id}`, storeId: store.id,
+      detail: { opnameId, productId: product.id, systemQtyMilli: before.qtyMilli, countedQtyMilli: body.countedQtyMilli, differenceMilli, note: body.note },
+    }),
+  );
+  try { await access.db.batch(statements); }
+  catch (error) {
+    if (isUniqueConstraintError(error)) {
+      const raced = await one<{ id: string; store_id: string }>(access.db, 'SELECT id, store_id FROM stock_opnames WHERE idempotency_key = ?', body.idempotencyKey);
+      if (raced && raced.store_id === store.id) return ok(c, { opnameId: raced.id, idempotent: true });
+      throw new AppError(409, 'OPNAME_CONFLICT', 'Opname bentrok dengan data lain. Muat ulang lalu coba lagi.');
+    }
+    throw error;
+  }
+  return ok(c, { opnameId, idempotent: false, differenceMilli, ...(await currentStock(access, store.id, product.id)) }, 201);
 });
