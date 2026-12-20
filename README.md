@@ -4,7 +4,7 @@ Aplikasi pengelolaan **toko bangunan** untuk banyak toko langganan.
 
 - **Pemilik aplikasi:** Deni Mulyawan
 - **Repository:** <https://github.com/denimulyawan/toko>
-- **Status:** demo pertama berjalan di lokal; **belum di-deploy ke Cloudflare**
+- **Status:** rancangan final (akun, hak akses, multi-toko, teknis, aturan modul, katalog izin) sudah dibekukan. Implementasi baru sesuai rancangan final **belum dimulai**; kode yang ada di repository masih demo lokal lama dan belum di-deploy.
 - **Hosting tahap development:** Cloudflare Free (target Rp0 per bulan)
 - **Tanggal keputusan awal:** 20 Desember 2026
 
@@ -83,12 +83,15 @@ npm run test:e2e    # alur browser Edge/Chrome headless; butuh server lokal + da
 
 ## Dokumen
 
-- **[Design Freeze v1.0 — Akun, Hak Akses, dan Multi-Toko](docs/design-freeze-v1.md)** — acuan terbaru untuk login, akun, hak akses, dan multi-toko.
-- [Rancangan produk dan baseline modul](docs/rancangan-produk.md)
+- **[Design Freeze v1.0 — Akun, Hak Akses, dan Multi-Toko](docs/design-freeze-v1.md)** — acuan login, akun, hak akses, dan multi-toko.
+- **[Rancangan Teknis Final](docs/rancangan-teknis-final.md)** — arsitektur, database, rute, keamanan, dan urutan implementasi.
+- **[Aturan Modul Final](docs/aturan-modul-final.md)** — aturan bisnis semua modul operasional.
+- **[Katalog Izin Final](docs/katalog-izin-final.md)** — daftar izin platform dan tenant.
+- [Rancangan produk dan baseline modul](docs/rancangan-produk.md) — baseline awal; bagian yang bertentangan sudah digantikan.
 - [Rancangan hosting Cloudflare](docs/rancangan-hosting.md)
 - [Checklist persiapan akun Cloudflare](docs/checklist-cloudflare.md)
-- [Rancangan teknis demo pertama](docs/rancangan-teknis-demo-1.md)
-- [Peta layar dan alur demo pertama](docs/peta-layar-demo-1.md)
+- [Rancangan teknis demo pertama](docs/rancangan-teknis-demo-1.md) — historis, sudah digantikan Rancangan Teknis Final.
+- [Peta layar dan alur demo pertama](docs/peta-layar-demo-1.md) — historis, mengikuti demo lama.
 
 ## Keputusan hosting
 
