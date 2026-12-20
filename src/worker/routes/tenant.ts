@@ -3,14 +3,13 @@ import { z } from 'zod';
 import type { AppEnv, StoreRow, TenantAccess, TenantProfileRow, TenantUserRow } from '../types';
 import {
   accessibleStores,
-  createAuthSession,
   requireTenantAuth,
   requireTenantPermission,
   revokeAllSessions,
   storeAllowed,
 } from '../lib/auth';
 import { auditStatement } from '../lib/audit';
-import { hashPassword, uuid } from '../lib/crypto';
+import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one, placeholders, run } from '../lib/db';
 import { sendAppEmail } from '../lib/email';
 import { AppError, ok, readJson } from '../lib/http';
@@ -22,7 +21,7 @@ import {
   profileStoreIds,
   validateStoreIdsExist,
 } from '../lib/tenant';
-import { isPermissionSubset, isTenantPermission, TENANT_PERMISSION_CODES, unknownPermissions } from '../../shared/permissions';
+import { isPermissionSubset, isTenantPermission, unknownPermissions } from '../../shared/permissions';
 import { normalizeEmail } from '../../shared/domain';
 import { catalogRoutes } from './catalog';
 import { salesRoutes } from './sales';
@@ -543,4 +542,4 @@ tenantRoutes.route('/', catalogRoutes);
 tenantRoutes.route('/', stockRoutes);
 tenantRoutes.route('/', salesRoutes);
 
-// Izin, katalog, pelanggan, pemasok, dan modul operasional toko ditambahkan pada tahap implementasi berikutnya.
+// Modul operasional toko ditambahkan pada tahap implementasi berikutnya.

@@ -9,7 +9,6 @@ import {
   jakartaDateString,
   parseQtyInput,
   parseRupiahInput,
-  priceForLevel,
   roundHalfUpDiv,
 } from '../src/shared/domain';
 
@@ -35,13 +34,6 @@ describe('perhitungan baris penjualan', () => {
     expect(() => calculateLine(1000, 1000, -1)).toThrow();
   });
 
-  it('memilih harga sesuai kategori pelanggan dan kembali ke eceran bila kosong', () => {
-    const product = { priceRetail: 65000, priceWholesale: 63000, priceProject: 62000 };
-    expect(priceForLevel(product, 'retail')).toBe(65000);
-    expect(priceForLevel(product, 'wholesale')).toBe(63000);
-    expect(priceForLevel(product, 'project')).toBe(62000);
-    expect(priceForLevel({ priceRetail: 65000, priceWholesale: null, priceProject: null }, 'project')).toBe(65000);
-  });
 });
 
 describe('input angka dan format', () => {

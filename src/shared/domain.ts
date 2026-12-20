@@ -1,15 +1,3 @@
-export const TENANT_ROLES = ['owner', 'admin', 'cashier'] as const;
-export type TenantRole = (typeof TENANT_ROLES)[number];
-
-export const PRICE_LEVELS = ['retail', 'wholesale', 'project'] as const;
-export type PriceLevel = (typeof PRICE_LEVELS)[number];
-
-export const SALE_TYPES = ['cash', 'credit'] as const;
-export type SaleType = (typeof SALE_TYPES)[number];
-
-export const PAYMENT_METHODS = ['cash', 'transfer'] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-
 export const QTY_SCALE = 1000;
 export const MAX_QTY_MILLI = 1_000_000_000_000;
 export const MAX_PRICE = 1_000_000_000_000;
@@ -52,18 +40,6 @@ export function calculateLine(
   if (lineTotal > BigInt(MAX_PRICE)) throw new Error('Nilai transaksi melebihi batas');
 
   return { qtyBaseMilli: Number(qtyBase), lineTotal: Number(lineTotal) };
-}
-
-export type PriceSource = {
-  priceRetail: number;
-  priceWholesale: number | null;
-  priceProject: number | null;
-};
-
-export function priceForLevel(product: PriceSource, level: PriceLevel): number {
-  if (level === 'wholesale' && product.priceWholesale !== null) return product.priceWholesale;
-  if (level === 'project' && product.priceProject !== null) return product.priceProject;
-  return product.priceRetail;
 }
 
 export function toNumberOrNull(value: unknown): number | null {

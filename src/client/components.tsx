@@ -44,18 +44,3 @@ export function statusLabel(status: string): string {
       return status;
   }
 }
-
-export function roleLabel(role: string): string {
-  switch (role) {
-    case 'owner':
-      return 'Pemilik Toko';
-    case 'admin':
-      return 'Admin';
-    case 'cashier':
-      return 'Kasir';
-    case 'platform_owner':
-      return 'Pemilik Aplikasi';
-    default:
-      return role;
-  }
-}

@@ -6,7 +6,7 @@ import { auditStatement } from '../lib/audit';
 import { uuid } from '../lib/crypto';
 import { all, isUniqueConstraintError, nowIso, one } from '../lib/db';
 import { AppError, ok, readJson } from '../lib/http';
-import { MAX_PRICE, MAX_QTY_MILLI, normalizeEmail } from '../../shared/domain';
+import { MAX_PRICE, MAX_QTY_MILLI } from '../../shared/domain';
 
 type ProductRow = {
   id: string;

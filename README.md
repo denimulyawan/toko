@@ -1,113 +1,54 @@
 # toko
 
-Aplikasi pengelolaan **toko bangunan** untuk banyak toko langganan.
+Aplikasi pengelolaan **toko bangunan** multi-tenant. Repo: <https://github.com/denimulyawan/toko>.
 
-- **Pemilik aplikasi:** Deni Mulyawan
-- **Repository:** <https://github.com/denimulyawan/toko>
-- **Status:** rancangan final (akun, hak akses, multi-toko, teknis, aturan modul, katalog izin) sudah dibekukan. Implementasi baru sesuai rancangan final **belum dimulai**; kode yang ada di repository masih demo lokal lama dan belum di-deploy.
-- **Hosting tahap development:** Cloudflare Free (target Rp0 per bulan)
-- **Tanggal keputusan awal:** 20 Desember 2026
+Status: implementasi bertahap di branch `feat/final-v1`. `main` masih menyimpan demo lokal lama sampai implementasi final lulus dan digabung.
 
-## Ringkasan produk
+## Yang sudah diimplementasikan
 
-Aplikasi ini adalah sistem pengelolaan toko bangunan multi-tenant. Setiap toko langganan memiliki data sendiri yang tertutup dari toko lain. Pemilik aplikasi dapat melihat seluruh toko, sedangkan operasi toko dijalankan oleh pengguna masing-masing toko.
+- Login tunggal berbasis email + kata sandi; aktivasi akun dan reset kata sandi lewat tautan email; sesi terpusat; penangguhan tenant mencabut sesi.
+- Akun pembuat permanen, area platform: daftar/buat/detail/tangguh/aktifkan/hapus tenant.
+- Mode platform: pemilik aplikasi atau akun platform berizin dapat masuk ke data tenant (lihat/ubah) dengan audit aktor platform.
+- Ruang Manajemen Tenant: multi-toko, profil izin bebas (izin per tindakan + lingkup toko), akun tenant dengan aturan subset izin.
+- Katalog: barang stok/jasa, multi-satuan jual, harga eceran/grosir/proyek; pelanggan; pemasok.
+- Backend stok per toko, stok awal, penyesuaian stok, penjualan tunai/bon, pembayaran piutang, idempotensi, dan nomor nota. Tampilan Ruang Toko untuk modul ini masih dikerjakan berikutnya.
+- Tampilan sengaja minimal (teks, kolom, tombol, tabel hitam-putih).
 
-- Satu usaha toko = satu tenant/langganan.
-- Satu tenant dapat memiliki beberapa cabang atau gudang.
-- Data pelanggan toko, pemasok, stok, penjualan, bon, dan laporan hanya milik tenant tersebut.
-- Pemilik aplikasi memegang akses lintas tenant; akses bantuan ke data toko dicatat.
-- Fokus produk: toko bangunan terlebih dahulu.
+## Rancangan
 
-## Keputusan tampilan
+- [Design Freeze v1.0 — Akun, Hak Akses, dan Multi-Toko](docs/design-freeze-v1.md)
+- [Rancangan Teknis Final](docs/rancangan-teknis-final.md)
+- [Aturan Modul Final](docs/aturan-modul-final.md)
+- [Katalog Izin Final](docs/katalog-izin-final.md)
+- [Rancangan hosting Cloudflare dan checklist persiapan](docs/rancangan-hosting.md)
 
-Sesuai arahan pemilik aplikasi, **tampilan dibuat seminimal mungkin**: teks, kolom isian, tombol, dan tabel hitam-putih. Tujuan tahap ini adalah memastikan fungsi berjalan lebih dahulu. Perapian tampilan dikerjakan di akhir.
-
-## Yang sudah berjalan di demo pertama
-
-- Login pemilik aplikasi; membuat toko baru beserta akun pemilik toko; menangguhkan dan mengaktifkan toko.
-- Mode bantuan pemilik aplikasi: membaca ringkasan toko tanpa mengubah data dan setiap akses dicatat.
-- Login pengguna toko; peran pemilik, admin, dan kasir dengan pembatasan cabang.
-- Pengelolaan cabang, pengguna, barang dengan satuan dan konversi, harga eceran/grosir/proyek, serta pelanggan.
-- Stok awal per cabang; stok berkurang otomatis oleh penjualan; stok tidak dapat minus.
-- Penjualan tunai dan bon, DP, jatuh tempo, peringatan batas bon, nota yang bisa dicetak.
-- Pembayaran bon sebagian atau penuh; lebih bayar ditolak.
-- Laporan ringkasan, penjualan harian, stok, piutang, dan audit log.
-- Kunci idempotensi agar klik ganda tidak membuat nota atau pembayaran ganda.
-- Isolasi data antar-toko: pengujian API dan browser membuktikan sesi Toko A tidak dapat membaca atau mengubah data Toko B.
-
-### Belum termasuk demo pertama
-
-Pembelian ke pemasok, retur, pembatalan nota, stok opname, transfer antar-cabang, kas dan tutup shift, pengiriman, impor Excel, lampiran R2, notifikasi WhatsApp, 2FA, ekspor laporan, dan kasir offline. Modul-modul itu tetap bagian baseline produk. Aplikasi belum boleh dipakai untuk data toko nyata sebelum paket berbayar, 2FA, backup, dan pengujian keamanan disiapkan.
-
-## Menjalankan di komputer lokal
-
-Prasyarat: Node.js dan npm. Wrangler sudah termasuk dependensi proyek.
+## Menjalankan lokal
 
 ```powershell
-cd toko
 npm install
-Copy-Item .dev.vars.example .dev.vars
-# Ganti nilai BOOTSTRAP_TOKEN di .dev.vars dengan token acak panjang.
+Copy-Item .dev.vars.example .dev.vars   # isi BOOTSTRAP_TOKEN dengan token acak panjang
 npm run db:migrate:local
 npm run build
-npm run dev:api
+npm run dev:api                          # http://127.0.0.1:8787
 ```
 
-Buka <http://127.0.0.1:8787>. Untuk pengembangan antarmuka dengan Vite, gunakan `npm run dev` (API di port 8787, Vite di port 5173).
-
-Hentikan server sebelum mengulang pengujian dari database kosong. Hapus folder `.wrangler/state/v3/d1` lalu jalankan `npm run db:migrate:local` kembali.
-
-### Akun demo lokal saat ini
-
-Akun di bawah ini hanya untuk data fiktif di komputer lokal. **Jangan memakai kata sandi ini di production.**
-
-| Peran | Alamat masuk | Email | Kata sandi |
-|---|---|---|---|
-| Pemilik aplikasi | `/platform/login` | `pemilik@toko.test` | `RahasiaDemo123!` |
-| Pemilik TB Maju Jaya | `/t/tb-maju-jaya/login` | `budi@majujaya.test` | `PemilikToko123!` |
-| Kasir TB Maju Jaya | `/t/tb-maju-jaya/login` | `kasir@majujaya.test` | `KasirToko123!` |
-| Pemilik TB Sinar Abadi | `/t/tb-sinar-abadi/login` | `sari@sinarabadi.test` | `PemilikToko123!` |
-
-Data contoh toko A: tiga barang (semen, pasir, cat), dua pelanggan, stok awal semen 500 kg, satu penjualan tunai Rp130.000, satu penjualan bon Rp186.000 dengan DP Rp50.000, dan satu pembayaran bon Rp50.000 (sisa Rp86.000). Toko B sengaja kosong untuk membandingkan isolasi data.
+Database lokal memakai D1 lokal di `.wrangler/state/v3/d1`. Email pada tahap lokal masuk ke `email_outbox` di PLATFORM_DB (tautan aktivasi/reset dapat diambil dari sana saat pengujian).
 
 ## Pengujian
 
 ```powershell
-npm run typecheck   # TypeScript Worker + React
-npm test            # 12 unit test perhitungan uang, kuantitas, tanggal, validasi
-npm run test:api    # alur API lengkap; butuh server lokal + database kosong
-npm run test:e2e    # alur browser Edge/Chrome headless; butuh server lokal + database kosong
+npm run typecheck
+npm test
+npm run test:foundation     # butuh database kosong dan server lokal
+npm run test:e2e:final      # butuh database kosong, server lokal, dan Edge/Chrome
 ```
 
-`test:api` dan `test:e2e` membuat tenant baru di database lokal, jadi jalankan pada database kosong. `test:e2e` memakai Edge/Chrome yang terpasang di Windows dan mengambil kredensial demo di atas.
+Skrip fondasi dan E2E membuat tenant baru, jadi jalankan pada database kosong—bukan database demo yang sudah berisi data pengguna.
 
-## Dokumen
+## Berikutnya
 
-- **[Design Freeze v1.0 — Akun, Hak Akses, dan Multi-Toko](docs/design-freeze-v1.md)** — acuan login, akun, hak akses, dan multi-toko.
-- **[Rancangan Teknis Final](docs/rancangan-teknis-final.md)** — arsitektur, database, rute, keamanan, dan urutan implementasi.
-- **[Aturan Modul Final](docs/aturan-modul-final.md)** — aturan bisnis semua modul operasional.
-- **[Katalog Izin Final](docs/katalog-izin-final.md)** — daftar izin platform dan tenant.
-- [Rancangan produk dan baseline modul](docs/rancangan-produk.md) — baseline awal; bagian yang bertentangan sudah digantikan.
-- [Rancangan hosting Cloudflare](docs/rancangan-hosting.md)
-- [Checklist persiapan akun Cloudflare](docs/checklist-cloudflare.md)
-- [Rancangan teknis demo pertama](docs/rancangan-teknis-demo-1.md) — historis, sudah digantikan Rancangan Teknis Final.
-- [Peta layar dan alur demo pertama](docs/peta-layar-demo-1.md) — historis, mengikuti demo lama.
+1. Tampilan Ruang Toko: stok per toko, kasir/penjualan tunai dan bon, nota, piutang/pembayaran.
+2. Google OAuth (menunggu alamat deploy untuk callback), email produksi, deploy Cloudflare Free.
+3. Pembelian/utang pemasok, retur, opname, kas/shift, pengiriman, laporan, impor/ekspor. Semua fitur dibuka untuk semua tenant; paket harga belum dipikirkan.
 
-## Keputusan hosting
-
-Tahap development dan demo menggunakan **Cloudflare Free** dengan target biaya Rp0 per bulan.
-
-- Satu database D1 kecil untuk data platform; satu database D1 untuk setiap toko.
-- Akun gratis membatasi 10 database D1: cukup untuk 1 database platform dan maksimal 9 toko pilot.
-- Alamat sementara memakai `workers.dev`; domain belum dihubungkan.
-- Vercel tidak digunakan.
-- Kode disimpan dalam satu repository GitHub privat.
-- Kuota Workers Paid (US$5 per bulan) baru dipertimbangkan saat toko nyata pertama mulai memakai aplikasi.
-- Domain milik pemilik aplikasi tidak dicatat di repository. Petunjuk record DNS akan diberikan saat domain akan dihubungkan.
-
-## Langkah berikutnya
-
-1. Deploy ke Cloudflare Free: membuat 10 database D1, mengganti database ID di konfigurasi Wrangler, menerapkan migrasi, mengatur secret `BOOTSTRAP_TOKEN`, dan deploy Worker.
-2. Menghubungkan domain dan memberi petunjuk record DNS yang perlu ditambahkan.
-3. Uji asap singkat pada alamat `workers.dev`/domain setelah deploy.
-4. Setelah itu baru tahap fitur lanjutan dan perapian tampilan.
+Domain milik pemilik aplikasi tidak dicatat di repository. Petunjuk record DNS dan URL callback Google diberikan saat deploy.

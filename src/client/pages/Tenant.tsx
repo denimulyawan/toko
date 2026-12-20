@@ -141,7 +141,7 @@ export function TenantHomePage() {
         {can(p, 'tenant.accounts.view') ? <li><Link to={`${basePath}/accounts`}>Akun Tenant</Link></li> : null}
       </ul>
       <p className="muted">
-        Modul katalog, stok, kasir, pembelian, dan laporan sedang dibangun bertahap di atas fondasi ini.
+        Gunakan menu di atas untuk mengelola toko, katalog, pelanggan, pemasok, profil izin, dan akun. Modul stok, kasir, pembelian, dan laporan toko akan tersedia di Ruang Toko.
         {activeStores.length === 0 && session.stores.length > 0 ? ' Belum ada toko aktif.' : ''}
       </p>
     </>
@@ -157,7 +157,7 @@ export function TenantStoreWorkspacePage() {
     <>
       <PageTitle>{store.name}</PageTitle>
       <p><Link to={basePath}>← Kembali ke Ruang Manajemen Tenant</Link></p>
-      <div className="info">Ruang Toko — {store.code}. Modul operasional toko (katalog, stok, kasir, pembelian, laporan) ditambahkan pada tahap implementasi berikutnya.</div>
+      <div className="info">Ruang Toko — {store.code}. Modul stok, kasir/penjualan, piutang, pembelian, dan laporan toko ditambahkan pada tahap implementasi berikutnya.</div>
     </>
   );
 }

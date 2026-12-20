@@ -20,7 +20,7 @@ import { constantTimeStringEqual, hashPassword, uuid, verifyPassword } from '../
 import { isUniqueConstraintError, nowIso, one, run } from '../lib/db';
 import { sendAppEmail } from '../lib/email';
 import { AppError, ok, readJson } from '../lib/http';
-import { buildActivationUrl, buildResetUrl, consumeAuthToken, issueAuthToken } from '../lib/tokens';
+import { buildResetUrl, consumeAuthToken, issueAuthToken } from '../lib/tokens';
 import { normalizeEmail } from '../../shared/domain';
 import { PLATFORM_PERMISSION_CODES } from '../../shared/permissions';
 
