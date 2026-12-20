@@ -43,6 +43,7 @@ export function StoreLayout() {
   const canPurchases = can(p, 'store.purchases.view');
   const canReports = can(p, 'store.reports.view');
   const canCash = can(p, 'store.cash.view');
+  const canTransfers = can(p, 'store.stock.view');
   return (
     <>
       <p>
@@ -53,6 +54,7 @@ export function StoreLayout() {
         <NavLink to={storeBase} end>Ringkasan</NavLink>
         {canSales && <NavLink to={`${storeBase}/pos`}>Kasir</NavLink>}
         {canStock && <NavLink to={`${storeBase}/stock`}>Stok</NavLink>}
+        {canTransfers && <NavLink to={`${storeBase}/transfers`}>Transfer</NavLink>}
         {canReceivables && <NavLink to={`${storeBase}/receivables`}>Piutang</NavLink>}
         {canPurchases && <NavLink to={`${storeBase}/purchases`}>Pembelian</NavLink>}
         {canReports && <NavLink to={`${storeBase}/reports`}>Laporan</NavLink>}
@@ -73,6 +75,7 @@ export function StoreHomePage() {
     { to: `${storeBase}/purchases`, label: 'Pembelian & Utang Pemasok', show: can(p, 'store.purchases.view') },
     { to: `${storeBase}/reports`, label: 'Laporan Toko', show: can(p, 'store.reports.view') },
     { to: `${storeBase}/cash`, label: 'Kas & Shift', show: can(p, 'store.cash.view') },
+    { to: `${storeBase}/transfers`, label: 'Transfer Stok Antar-Toko', show: can(p, 'store.stock.view') },
   ];
   return (
     <>

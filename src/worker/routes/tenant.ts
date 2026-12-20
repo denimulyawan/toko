@@ -31,6 +31,7 @@ import { reportsRoutes } from './reports';
 import { returnsRoutes } from './returns';
 import { salesRoutes } from './sales';
 import { stockRoutes } from './stock';
+import { transfersRoutes } from './transfers';
 import { voidsRoutes } from './voids';
 
 const idSchema = z.string().min(1).max(100);
@@ -553,5 +554,6 @@ tenantRoutes.route('/', voidsRoutes);
 tenantRoutes.route('/', purchaseReturnsRoutes);
 tenantRoutes.route('/', reportsRoutes);
 tenantRoutes.route('/', cashRoutes);
+tenantRoutes.route('/', transfersRoutes);
 
 // Modul operasional toko ditambahkan pada tahap implementasi berikutnya.
