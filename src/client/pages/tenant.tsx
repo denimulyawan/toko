@@ -12,7 +12,7 @@ type TenantContext = {
   basePath: string;
   platformMode: boolean;
 };
-function useTenantCtx() { return useOutletContext<TenantContext>(); }
+export function useTenantCtx() { return useOutletContext<TenantContext>(); }
 
 export function TenantLayout({ mode = 'tenant' }: { mode?: 'tenant' | 'platform' }) {
   const navigate = useNavigate();
@@ -65,6 +65,9 @@ export function TenantLayout({ mode = 'tenant' }: { mode?: 'tenant' | 'platform'
   if (!session) return <main><Loading /></main>;
   const p = session.user.permissions;
   const canStores = can(p, 'tenant.stores.view') || can(p, 'tenant.stores.create') || can(p, 'tenant.stores.manage');
+  const canCatalog = can(p, 'tenant.catalog.view');
+  const canCustomers = can(p, 'tenant.customers.view');
+  const canSuppliers = can(p, 'tenant.suppliers.view');
   const canAccounts = can(p, 'tenant.accounts.view');
   const canProfiles = can(p, 'tenant.profiles.view');
   return (
@@ -77,6 +80,9 @@ export function TenantLayout({ mode = 'tenant' }: { mode?: 'tenant' | 'platform'
       <nav>
         <NavLink to={basePath} end>Manajemen</NavLink>
         {canStores && <NavLink to={`${basePath}/stores`}>Toko</NavLink>}
+        {canCatalog && <NavLink to={`${basePath}/products`}>Katalog</NavLink>}
+        {canCustomers && <NavLink to={`${basePath}/customers`}>Pelanggan</NavLink>}
+        {canSuppliers && <NavLink to={`${basePath}/suppliers`}>Pemasok</NavLink>}
         {canProfiles && <NavLink to={`${basePath}/profiles`}>Profil Izin</NavLink>}
         {canAccounts && <NavLink to={`${basePath}/accounts`}>Akun</NavLink>}
       </nav>
@@ -128,6 +134,9 @@ export function TenantHomePage() {
       <h2>Menu Manajemen</h2>
       <ul>
         {can(p, 'tenant.stores.view') || can(p, 'tenant.stores.create') ? <li><Link to={`${basePath}/stores`}>Kelola Toko</Link></li> : null}
+        {can(p, 'tenant.catalog.view') ? <li><Link to={`${basePath}/products`}>Katalog Barang</Link></li> : null}
+        {can(p, 'tenant.customers.view') ? <li><Link to={`${basePath}/customers`}>Pelanggan</Link></li> : null}
+        {can(p, 'tenant.suppliers.view') ? <li><Link to={`${basePath}/suppliers`}>Pemasok</Link></li> : null}
         {can(p, 'tenant.profiles.view') ? <li><Link to={`${basePath}/profiles`}>Profil Hak Akses</Link></li> : null}
         {can(p, 'tenant.accounts.view') ? <li><Link to={`${basePath}/accounts`}>Akun Tenant</Link></li> : null}
       </ul>

@@ -9,6 +9,7 @@ import {
   TenantLayout,
   TenantStoreWorkspacePage,
 } from './pages/Tenant';
+import { CustomersPage, ProductsPage, SuppliersPage } from './pages/Catalog';
 
 function NotFoundPage() {
   return (
@@ -35,6 +36,9 @@ export default function App() {
           <Route path="stores/:storeId" element={<TenantStoreWorkspacePage />} />
           <Route path="profiles" element={<ProfilesPage />} />
           <Route path="accounts" element={<AccountsPage />} />
+          <Route path="products" element={<ProductsPage />} />
+          <Route path="customers" element={<CustomersPage />} />
+          <Route path="suppliers" element={<SuppliersPage />} />
         </Route>
       </Route>
       <Route path="/app" element={<TenantLayout />}>
@@ -43,6 +47,9 @@ export default function App() {
         <Route path="stores/:storeId" element={<TenantStoreWorkspacePage />} />
         <Route path="profiles" element={<ProfilesPage />} />
         <Route path="accounts" element={<AccountsPage />} />
+        <Route path="products" element={<ProductsPage />} />
+        <Route path="customers" element={<CustomersPage />} />
+        <Route path="suppliers" element={<SuppliersPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
