@@ -44,6 +44,7 @@ export function StoreLayout() {
   const canReports = can(p, 'store.reports.view');
   const canCash = can(p, 'store.cash.view');
   const canTransfers = can(p, 'store.stock.view');
+  const canDeliveries = can(p, 'store.delivery.view');
   return (
     <>
       <p>
@@ -59,6 +60,7 @@ export function StoreLayout() {
         {canPurchases && <NavLink to={`${storeBase}/purchases`}>Pembelian</NavLink>}
         {canReports && <NavLink to={`${storeBase}/reports`}>Laporan</NavLink>}
         {canCash && <NavLink to={`${storeBase}/cash`}>Kas &amp; Shift</NavLink>}
+        {canDeliveries && <NavLink to={`${storeBase}/deliveries`}>Pengiriman</NavLink>}
       </nav>
       <Outlet context={{ ...tenant, store, storeBase } satisfies StoreCtx} />
     </>
@@ -76,6 +78,7 @@ export function StoreHomePage() {
     { to: `${storeBase}/reports`, label: 'Laporan Toko', show: can(p, 'store.reports.view') },
     { to: `${storeBase}/cash`, label: 'Kas & Shift', show: can(p, 'store.cash.view') },
     { to: `${storeBase}/transfers`, label: 'Transfer Stok Antar-Toko', show: can(p, 'store.stock.view') },
+    { to: `${storeBase}/deliveries`, label: 'Pengiriman Barang', show: can(p, 'store.delivery.view') },
   ];
   return (
     <>
@@ -538,6 +541,13 @@ type SaleReturn = {
   items: { id: string; saleItemId: string; productName: string; unitName: string; qtyMilli: number; unitPrice: number; lineTotal: number; restock: boolean }[];
 };
 
+type DeliveryLite = {
+  id: string;
+  saleId: string;
+  status: 'prepared' | 'in_transit' | 'partial' | 'received' | 'cancelled';
+  items: { saleItemId: string; qtyMilli: number }[];
+};
+
 export function ReceiptPage() {
   const { session, store, basePath } = useStoreCtx();
   const { saleId } = useParams();
@@ -555,14 +565,25 @@ export function ReceiptPage() {
   const canVoid = can(session.user.permissions, 'store.sales.void');
   const [voidReason, setVoidReason] = useState('');
   const [voidKey, setVoidKey] = useState(() => newKey('void'));
+  const [deliveries, setDeliveries] = useState<DeliveryLite[]>([]);
+  const canDeliver = can(session.user.permissions, 'store.delivery.manage');
+  const canDeliveryView = can(session.user.permissions, 'store.delivery.view');
+  const [deliveryForm, setDeliveryForm] = useState({ recipientName: '', recipientPhone: '', address: '', driverName: '', vehicle: '', note: '' });
+  const [deliveryQty, setDeliveryQty] = useState<Record<string, string>>({});
+  const [deliveryKey, setDeliveryKey] = useState(() => newKey('delivery'));
 
   async function fetchData() {
-    const [saleData, returnData] = await Promise.all([
+    const deliveryPromise = canDeliveryView
+      ? api<{ deliveries: DeliveryLite[] }>(`/api/tenant/stores/${store.id}/deliveries`)
+      : Promise.resolve({ deliveries: [] as DeliveryLite[] });
+    const [saleData, returnData, deliveryData] = await Promise.all([
       api<{ sale: SaleDetail }>(`/api/tenant/stores/${store.id}/sales/${saleId}`),
       api<{ returns: SaleReturn[] }>(`/api/tenant/stores/${store.id}/sales/${saleId}/returns`),
+      deliveryPromise,
     ]);
     setSale(saleData.sale);
     setReturns(returnData.returns);
+    setDeliveries(deliveryData.deliveries.filter((delivery) => delivery.saleId === saleId));
     setError(null);
   }
 
@@ -621,9 +642,49 @@ export function ReceiptPage() {
     finally { setBusy(false); }
   }
 
+  async function submitDelivery(event: FormEvent) {
+    event.preventDefault();
+    if (!sale) return;
+    setError(null); setMessage(null);
+    if (deliveryForm.recipientName.trim().length < 2) { setError('Nama penerima wajib diisi.'); return; }
+    if (deliveryForm.address.trim().length < 3) { setError('Alamat pengiriman wajib diisi.'); return; }
+    if (deliveryForm.driverName.trim().length < 2) { setError('Nama pengemudi wajib diisi.'); return; }
+    const items: { saleItemId: string; qtyMilli: number }[] = [];
+    for (const item of sale.items) {
+      const text = deliveryQty[item.id]?.trim() ?? '';
+      if (!text) continue;
+      const qtyMilli = parseQtyInput(text);
+      if (!qtyMilli) { setError(`Jumlah kirim ${item.productName} tidak valid.`); return; }
+      items.push({ saleItemId: item.id, qtyMilli });
+    }
+    if (items.length === 0) { setError('Isi jumlah kirim untuk minimal satu barang.'); return; }
+    setBusy(true);
+    try {
+      const result = await api<{ delivery: { deliveryNo: string } }>(`/api/tenant/stores/${store.id}/deliveries`, {
+        method: 'POST',
+        body: {
+          idempotencyKey: deliveryKey, saleId: sale.id,
+          recipientName: deliveryForm.recipientName.trim(), recipientPhone: deliveryForm.recipientPhone.trim() || null,
+          address: deliveryForm.address.trim(), driverName: deliveryForm.driverName.trim(),
+          vehicle: deliveryForm.vehicle.trim() || null, note: deliveryForm.note.trim() || null, items,
+        },
+      });
+      setMessage(`Pengiriman ${result.delivery.deliveryNo} dibuat berstatus Disiapkan. Buka menu Pengiriman untuk mengirim dan mencatat penerimaan.`);
+      setDeliveryForm({ recipientName: '', recipientPhone: '', address: '', driverName: '', vehicle: '', note: '' });
+      setDeliveryQty({}); setDeliveryKey(newKey('delivery'));
+      await fetchData();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+
   const returnedByItem = new Map<string, number>();
   for (const ret of returns) {
     for (const item of ret.items) returnedByItem.set(item.saleItemId, (returnedByItem.get(item.saleItemId) ?? 0) + item.qtyMilli);
+  }
+  const plannedDeliveryByItem = new Map<string, number>();
+  for (const delivery of deliveries) {
+    if (delivery.status === 'cancelled') continue;
+    for (const item of delivery.items) plannedDeliveryByItem.set(item.saleItemId, (plannedDeliveryByItem.get(item.saleItemId) ?? 0) + item.qtyMilli);
   }
 
   if (loading) return <Loading />;
@@ -753,6 +814,33 @@ export function ReceiptPage() {
               <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Batalkan Nota'}</button>
             </form>
           )}
+        </fieldset>
+      )}
+      {canDeliveryView && (
+        <p className="no-print"><Link to={`${basePath}/stores/${store.id}/deliveries`}>Lihat Daftar Pengiriman</Link></p>
+      )}
+      {canDeliver && sale.status === 'posted' && (
+        <fieldset className="no-print">
+          <legend>Buat Pengiriman Barang</legend>
+          <p className="muted">Pengiriman tidak mengurangi stok lagi. Setelah dibuat, buka menu Pengiriman untuk menandai dalam perjalanan dan mencatat barang diterima (boleh bertahap).</p>
+          <form onSubmit={submitDelivery}>
+            <Field label="Nama penerima"><input value={deliveryForm.recipientName} onChange={(e) => setDeliveryForm((f) => ({ ...f, recipientName: e.target.value }))} required maxLength={150} /></Field>{' '}
+            <Field label="Telepon penerima"><input value={deliveryForm.recipientPhone} onChange={(e) => setDeliveryForm((f) => ({ ...f, recipientPhone: e.target.value }))} maxLength={40} /></Field>{' '}
+            <Field label="Alamat pengiriman"><input value={deliveryForm.address} onChange={(e) => setDeliveryForm((f) => ({ ...f, address: e.target.value }))} required maxLength={500} /></Field>{' '}
+            <Field label="Nama pengemudi"><input value={deliveryForm.driverName} onChange={(e) => setDeliveryForm((f) => ({ ...f, driverName: e.target.value }))} required maxLength={150} /></Field>{' '}
+            <Field label="Kendaraan (opsional)"><input value={deliveryForm.vehicle} onChange={(e) => setDeliveryForm((f) => ({ ...f, vehicle: e.target.value }))} maxLength={100} /></Field>{' '}
+            <Field label="Catatan pengiriman (opsional)"><input value={deliveryForm.note} onChange={(e) => setDeliveryForm((f) => ({ ...f, note: e.target.value }))} maxLength={500} /></Field>
+            {sale.items.map((item) => {
+              const available = item.qtyMilli - (returnedByItem.get(item.id) ?? 0) - (plannedDeliveryByItem.get(item.id) ?? 0);
+              if (available <= 0) return null;
+              return (
+                <Field key={item.id} label={`Jumlah kirim ${item.productName} (${item.unitName}; sisa dapat dikirim ${formatQty(available)})`}>
+                  <input type="number" min="0" step="0.001" value={deliveryQty[item.id] ?? ''} onChange={(e) => setDeliveryQty((current) => ({ ...current, [item.id]: e.target.value }))} />
+                </Field>
+              );
+            })}
+            <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Buat Pengiriman'}</button>
+          </form>
         </fieldset>
       )}
     </>

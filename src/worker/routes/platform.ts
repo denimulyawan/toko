@@ -225,6 +225,8 @@ platformRoutes.delete('/tenants/:id', requirePlatformPermission('platform.tenant
   // Urutan penting karena foreign key. Tambahkan tabel operasional baru di sini saat dibuat.
   const statements: D1PreparedStatement[] = [];
   for (const table of [
+    'delivery_items',
+    'deliveries',
     'stock_transfer_items',
     'stock_transfers',
     'cash_movements',
