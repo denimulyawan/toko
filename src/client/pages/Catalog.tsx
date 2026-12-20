@@ -11,7 +11,6 @@ type ProductUnit = {
   name: string;
   conversionFactorMilli: number;
   isDefault: boolean;
-  purchasePrice: number;
   sellPrice: number;
 };
 type CatalogProduct = {
@@ -38,7 +37,6 @@ type UnitForm = {
   name: string;
   conversion: string;
   isDefault: boolean;
-  purchasePrice: string;
   sellPrice: string;
 };
 
@@ -53,7 +51,7 @@ type ProductForm = {
 };
 
 function emptyUnit(defaultFlag: boolean): UnitForm {
-  return { name: '', conversion: '1', isDefault: defaultFlag, purchasePrice: '', sellPrice: '' };
+  return { name: '', conversion: '1', isDefault: defaultFlag, sellPrice: '' };
 }
 
 const emptyProductForm: ProductForm = {
@@ -79,7 +77,6 @@ function productToForm(product: CatalogProduct): ProductForm {
       name: unit.name,
       conversion: milliToInput(unit.conversionFactorMilli),
       isDefault: unit.isDefault,
-      purchasePrice: String(unit.purchasePrice),
       sellPrice: String(unit.sellPrice),
     })),
   };
@@ -152,8 +149,6 @@ export function ProductsPage() {
         if (!name) throw new Error(`Nama satuan baris ${index + 1} wajib diisi.`);
         const conversionFactorMilli = form.itemType === 'service' ? 1000 : parseQtyInput(unit.conversion);
         if (!conversionFactorMilli || conversionFactorMilli <= 0) throw new Error(`Konversi satuan "${name}" tidak valid.`);
-        const purchasePrice = parseRupiahInput(unit.purchasePrice);
-        if (purchasePrice === null) throw new Error(`Harga beli satuan "${name}" tidak valid.`);
         const sellPrice = parseRupiahInput(unit.sellPrice);
         if (sellPrice === null) throw new Error(`Harga jual satuan "${name}" tidak valid.`);
         return {
@@ -161,7 +156,6 @@ export function ProductsPage() {
           name,
           conversionFactorMilli,
           isDefault: unit.isDefault,
-          purchasePrice,
           sellPrice,
         };
       });
@@ -266,7 +260,6 @@ export function ProductsPage() {
                 )}
                 <label><input type="radio" name="default-unit" checked={unit.isDefault} onChange={() => setDefaultUnit(index)} /> Satuan default</label>
                 <br />
-                <Field label="Harga beli (Rp)"><input inputMode="numeric" value={unit.purchasePrice} onChange={(e) => updateUnit(index, { purchasePrice: e.target.value })} required /></Field>
                 <Field label="Harga jual (Rp)"><input inputMode="numeric" value={unit.sellPrice} onChange={(e) => updateUnit(index, { sellPrice: e.target.value })} required /></Field>
                 {form.units.length > 1 && <button type="button" onClick={() => removeUnit(index)}>Hapus Satuan</button>}
               </fieldset>
@@ -294,7 +287,7 @@ export function ProductsPage() {
                 <td>
                   {product.units.map((unit) => (
                     <div key={unit.id}>
-                      {unit.name}{unit.isDefault ? ' (default)' : ''}{product.itemType === 'goods' ? ` = ${formatQty(unit.conversionFactorMilli)} ${product.baseUnit}` : ''} — beli {formatRupiah(unit.purchasePrice)} / jual {formatRupiah(unit.sellPrice)}
+                      {unit.name}{unit.isDefault ? ' (default)' : ''}{product.itemType === 'goods' ? ` = ${formatQty(unit.conversionFactorMilli)} ${product.baseUnit}` : ''} — {formatRupiah(unit.sellPrice)}
                     </div>
                   ))}
                 </td>

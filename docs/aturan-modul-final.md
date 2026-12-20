@@ -27,7 +27,7 @@ Dokumen ini melengkapi [Design Freeze v1.0](design-freeze-v1.md), [Rancangan Tek
 ## 3. Katalog, satuan, harga, pelanggan, pemasok
 
 - Katalog barang, kategori, satuan, pelanggan, dan pemasok berlaku untuk seluruh tenant.
-- Barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual. Setiap satuan jual memiliki faktor konversi, satu harga beli, dan satu harga jual; stok selalu disimpan dalam satuan dasar.
+- Barang memiliki satu satuan dasar stok dan satu atau lebih satuan jual. Setiap satuan jual memiliki faktor konversi dan harga jual; stok selalu disimpan dalam satuan dasar. Harga beli tidak disimpan di katalog—harga beli dicatat per baris transaksi pembelian dan menjadi dasar harga pokok.
 - Barang dapat bertipe **barang** (mengurangi/menambah stok) atau **jasa** (tanpa stok, misalnya ongkos angkut, potong kayu, atau jasa pasang).
 - Tidak ada tingkat harga grosir/proyek, harga per toko, atau harga khusus pelanggan. Harga jual satuan jual adalah harga transaksi.
 - Kasir dapat memberi diskon nominal manual pada nota bila memiliki izin `store.sales.discount`; diskon tidak boleh melebihi subtotal. Diskon ditentukan manual, tidak ada batas nominal.

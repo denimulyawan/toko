@@ -25,7 +25,6 @@ type UnitRow = {
   name: string;
   conversion_factor_milli: number;
   is_default: number;
-  purchase_price: number;
   sell_price: number;
   created_at: string;
   updated_at: string;
@@ -106,7 +105,6 @@ async function productDtos(db: D1Database, rows: ProductRow[]) {
           name: unit.name,
           conversionFactorMilli: unit.conversion_factor_milli,
           isDefault: unit.is_default === 1,
-          purchasePrice: unit.purchase_price,
           sellPrice: unit.sell_price,
         };
       }),
@@ -120,7 +118,6 @@ const unitSchema = z.object({
   name: z.string().trim().min(1, 'Nama satuan wajib diisi.').max(30),
   conversionFactorMilli: z.number().int('Konversi tidak valid.').positive('Konversi harus lebih dari nol.').max(MAX_QTY_MILLI),
   isDefault: z.boolean().optional(),
-  purchasePrice: z.number().int('Harga beli harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE),
   sellPrice: z.number().int('Harga jual harus bilangan bulat Rupiah.').min(0).max(MAX_PRICE),
 });
 const productCreateSchema = z.object({
@@ -194,8 +191,8 @@ catalogRoutes.post('/products', requireTenantPermission('tenant.catalog.manage')
     const unitId = uuid();
     statements.push(
       access.db
-        .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, purchase_price, sell_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(unitId, id, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.purchasePrice, unit.sellPrice, now, now),
+        .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, sell_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(unitId, id, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.sellPrice, now, now),
     );
   }
   statements.push(
@@ -255,8 +252,8 @@ catalogRoutes.patch('/products/:id', requireTenantPermission('tenant.catalog.man
       if (!unit.id) continue;
       statements.push(
         access.db
-          .prepare('UPDATE product_units SET name = ?, conversion_factor_milli = ?, is_default = ?, purchase_price = ?, sell_price = ?, updated_at = ? WHERE id = ? AND product_id = ?')
-          .bind(unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.purchasePrice, unit.sellPrice, now, unit.id, productId),
+          .prepare('UPDATE product_units SET name = ?, conversion_factor_milli = ?, is_default = ?, sell_price = ?, updated_at = ? WHERE id = ? AND product_id = ?')
+          .bind(unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.sellPrice, now, unit.id, productId),
       );
     }
     const keptIds = new Set(input.units.map((unit) => unit.id).filter(Boolean));
@@ -265,8 +262,8 @@ catalogRoutes.patch('/products/:id', requireTenantPermission('tenant.catalog.man
       if (!unit.id) {
         statements.push(
           access.db
-            .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, purchase_price, sell_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .bind(unitId, productId, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.purchasePrice, unit.sellPrice, now, now),
+            .prepare('INSERT INTO product_units (id, product_id, name, conversion_factor_milli, is_default, sell_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(unitId, productId, unit.name, unit.conversionFactorMilli, unit.isDefault ? 1 : 0, unit.sellPrice, now, now),
         );
       }
     }

@@ -231,7 +231,7 @@ export function StockPage() {
 
 // ---------------------------------------------------------------- POS
 
-type ProductUnit = { id: string; name: string; conversionFactorMilli: number; isDefault: boolean; purchasePrice: number; sellPrice: number };
+type ProductUnit = { id: string; name: string; conversionFactorMilli: number; isDefault: boolean; sellPrice: number };
 type PosProduct = { id: string; sku: string; name: string; itemType: 'goods' | 'service'; baseUnit: string | null; isActive: boolean; units: ProductUnit[] };
 type PosCustomer = { id: string; name: string; isActive: boolean };
 type CartLine = { productId: string; productUnitId: string; qtyMilli: number };
