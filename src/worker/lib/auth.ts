@@ -1,25 +1,49 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { TenantRole } from '../../shared/domain';
-import type { AppEnv, PlatformUserRow, PublicPlatformUser, TenantUser } from '../types';
+import { PLATFORM_PERMISSION_CODES } from '../../shared/permissions';
+import type {
+  AppEnv,
+  Env,
+  PlatformAccess,
+  PlatformProfileRow,
+  PlatformUserRow,
+  StoreRow,
+  TenantAccess,
+  TenantProfileRow,
+  TenantRow,
+  TenantUserRow,
+} from '../types';
 import { addMsIso, all, nowIso, one, run } from './db';
 import { randomToken, sha256Hex } from './crypto';
 import { AppError } from './http';
 
-export const PLATFORM_COOKIE = 'toko_platform_session';
-export const TENANT_COOKIE = 'toko_tenant_session';
+export const SESSION_COOKIE = 'toko_session';
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const ACTIVATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const RESET_TTL_MS = 30 * 60 * 1000;
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_MS = 15 * 60 * 1000;
 
-type SessionTable = 'platform_sessions' | 'sessions';
+export type AuthSessionRow = {
+  token_hash: string;
+  account_type: 'platform' | 'tenant';
+  tenant_id: string | null;
+  user_id: string;
+  expires_at: string;
+  created_at: string;
+  user_agent: string | null;
+};
 
 function isSecureRequest(c: Context): boolean {
   return c.req.url.startsWith('https://');
 }
 
-export function setSessionCookie(c: Context, name: string, token: string, expiresAt: string): void {
-  setCookie(c, name, token, {
+export function clearSessionCookie(c: Context): void {
+  deleteCookie(c, SESSION_COOKIE, { path: '/', secure: isSecureRequest(c), httpOnly: true, sameSite: 'Lax' });
+}
+
+export function setAuthCookie(c: Context, token: string, expiresAt: string): void {
+  setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     secure: isSecureRequest(c),
     sameSite: 'Lax',
@@ -29,14 +53,23 @@ export function setSessionCookie(c: Context, name: string, token: string, expire
   });
 }
 
-export function clearSessionCookie(c: Context, name: string): void {
-  deleteCookie(c, name, { path: '/', secure: isSecureRequest(c), httpOnly: true, sameSite: 'Lax' });
+export function parsePermissions(json: string | null | undefined): string[] {
+  if (!json) return [];
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === 'string'))] : [];
+  } catch {
+    return [];
+  }
 }
 
-export async function createSession(
-  db: D1Database,
-  table: SessionTable,
-  userId: string,
+export function publicPlatformUserShape(user: PlatformUserRow): { id: string; email: string; name: string } {
+  return { id: user.id, email: user.email, name: user.name };
+}
+
+export async function createAuthSession(
+  env: Env,
+  input: { accountType: 'platform' | 'tenant'; tenantId?: string | null; userId: string },
   userAgent: string | null,
 ): Promise<{ token: string; expiresAt: string }> {
   const token = randomToken(32);
@@ -44,10 +77,13 @@ export async function createSession(
   const createdAt = nowIso();
   const expiresAt = addMsIso(SESSION_TTL_MS);
   await run(
-    db,
-    `INSERT INTO ${table} (token_hash, user_id, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)`,
+    env.PLATFORM_DB,
+    `INSERT INTO auth_sessions (token_hash, account_type, tenant_id, user_id, expires_at, created_at, user_agent)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     tokenHash,
-    userId,
+    input.accountType,
+    input.accountType === 'tenant' ? input.tenantId ?? null : null,
+    input.userId,
     expiresAt,
     createdAt,
     userAgent ? userAgent.slice(0, 500) : null,
@@ -55,112 +91,153 @@ export async function createSession(
   return { token, expiresAt };
 }
 
-export async function revokeSession(db: D1Database, table: SessionTable, token: string | undefined): Promise<void> {
-  if (!token) return;
-  const tokenHash = await sha256Hex(token);
-  await run(db, `DELETE FROM ${table} WHERE token_hash = ?`, tokenHash);
+export async function revokeCurrentAuthSession(c: Context<AppEnv>): Promise<void> {
+  const token = getCookie(c, SESSION_COOKIE);
+  if (token) {
+    const tokenHash = await sha256Hex(token);
+    try {
+      await run(c.env.PLATFORM_DB, 'DELETE FROM auth_sessions WHERE token_hash = ?', tokenHash);
+    } catch (error) {
+      console.error('Gagal mencabut sesi', error);
+    }
+  }
+  clearSessionCookie(c);
 }
 
-export function publicPlatformUser(user: PlatformUserRow): PublicPlatformUser {
-  return { id: user.id, email: user.email, name: user.name };
+export async function revokeAllSessions(
+  env: Env,
+  accountType: 'platform' | 'tenant',
+  userId: string,
+  tenantId: string | null = null,
+): Promise<void> {
+  if (accountType === 'tenant') {
+    await run(env.PLATFORM_DB, "DELETE FROM auth_sessions WHERE account_type = 'tenant' AND tenant_id = ? AND user_id = ?", tenantId, userId);
+  } else {
+    await run(env.PLATFORM_DB, "DELETE FROM auth_sessions WHERE account_type = 'platform' AND user_id = ?", userId);
+  }
 }
 
-export async function getPlatformUser(c: Context<AppEnv>): Promise<PublicPlatformUser | null> {
-  const token = getCookie(c, PLATFORM_COOKIE);
+/** Mengembalikan sesi aktif atau null. Sesi kedaluwarsa dihapus dan cookie dibersihkan. */
+export async function getAuthSession(c: Context<AppEnv>): Promise<AuthSessionRow | null> {
+  const token = getCookie(c, SESSION_COOKIE);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
-  const row = await one<PlatformUserRow & { session_expires_at: string }>(
-    c.env.PLATFORM_DB,
-    `SELECT u.*, s.expires_at AS session_expires_at
-     FROM platform_sessions s JOIN platform_users u ON u.id = s.user_id
-     WHERE s.token_hash = ?`,
-    tokenHash,
-  );
+  const row = await one<AuthSessionRow>(c.env.PLATFORM_DB, 'SELECT * FROM auth_sessions WHERE token_hash = ?', tokenHash);
   if (!row) return null;
-  if (row.session_expires_at <= nowIso()) {
-    await run(c.env.PLATFORM_DB, 'DELETE FROM platform_sessions WHERE token_hash = ?', tokenHash);
-    clearSessionCookie(c, PLATFORM_COOKIE);
+  if (row.expires_at <= nowIso()) {
+    await run(c.env.PLATFORM_DB, 'DELETE FROM auth_sessions WHERE token_hash = ?', tokenHash);
+    clearSessionCookie(c);
     return null;
   }
-  return publicPlatformUser(row);
+  return row;
+}
+
+export async function getPlatformAccess(c: Context<AppEnv>): Promise<PlatformAccess | null> {
+  const session = await getAuthSession(c);
+  if (!session || session.account_type !== 'platform') return null;
+  const user = await one<PlatformUserRow>(c.env.PLATFORM_DB, 'SELECT * FROM platform_users WHERE id = ?', session.user_id);
+  if (!user || user.is_active !== 1 || !user.activated_at) return null;
+  if (user.is_creator === 1) {
+    return { user, isCreator: true, permissions: new Set(PLATFORM_PERMISSION_CODES) };
+  }
+  if (!user.profile_id) return { user, isCreator: false, permissions: new Set() };
+  const profile = await one<PlatformProfileRow>(c.env.PLATFORM_DB, 'SELECT * FROM platform_profiles WHERE id = ?', user.profile_id);
+  return { user, isCreator: false, permissions: new Set(parsePermissions(profile?.permissions_json)) };
 }
 
 export const requirePlatformAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const user = await getPlatformUser(c);
-  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.');
-  c.set('platformUser', user);
+  const access = await getPlatformAccess(c);
+  if (!access) throw new AppError(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.');
+  c.set('platformAccess', access);
   await next();
 };
 
-type TenantSessionRow = TenantUser & {
-  password_hash: string;
-  is_active: number;
-  failed_attempts: number;
-  locked_until: string | null;
-  created_at: string;
-  updated_at: string;
-  session_expires_at: string;
-};
-
-export async function tenantUserFromSession(c: Context<AppEnv>, db: D1Database): Promise<TenantUser | null> {
-  const token = getCookie(c, TENANT_COOKIE);
-  if (!token) return null;
-  const tokenHash = await sha256Hex(token);
-  const row = await one<TenantSessionRow>(
-    db,
-    `SELECT u.id, u.email, u.name, u.role, u.is_active, u.password_hash, u.failed_attempts,
-            u.locked_until, u.created_at, u.updated_at, s.expires_at AS session_expires_at
-     FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ?`,
-    tokenHash,
-  );
-  if (!row) return null;
-  if (row.session_expires_at <= nowIso() || row.is_active !== 1) {
-    await run(db, 'DELETE FROM sessions WHERE token_hash = ?', tokenHash);
-    clearSessionCookie(c, TENANT_COOKIE);
-    return null;
-  }
-  return buildTenantUser(db, {
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    role: row.role as TenantRole,
-  });
-}
-
-export async function buildTenantUser(
-  db: D1Database,
-  row: { id: string; email: string; name: string; role: TenantRole },
-): Promise<TenantUser> {
-  const branchIds = await tenantUserBranchIds(db, row.id, row.role);
-  return { id: row.id, email: row.email, name: row.name, role: row.role, branchIds };
-}
-
-async function tenantUserBranchIds(db: D1Database, userId: string, role: TenantRole): Promise<string[]> {
-  if (role === 'owner' || role === 'admin') {
-    const rows = await all<{ id: string }>(db, 'SELECT id FROM branches ORDER BY name, id');
-    return rows.map((r) => r.id);
-  }
-  const rows = await all<{ branch_id: string }>(db, 'SELECT branch_id FROM user_branches WHERE user_id = ?', userId);
-  return rows.map((r) => r.branch_id);
-}
-
-export const requireTenantAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const db = c.get('tenantDb');
-  const user = await tenantUserFromSession(c, db);
-  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.');
-  c.set('tenantUser', user);
-  await next();
-};
-
-export function requireRoles(...roles: TenantRole[]): MiddlewareHandler<AppEnv> {
+export function requirePlatformPermission(code: string): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const user = c.get('tenantUser');
-    if (!roles.includes(user.role)) {
+    const access = c.get('platformAccess');
+    if (!access.isCreator && !access.permissions.has(code)) {
       throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki izin untuk tindakan ini.');
     }
     await next();
   };
+}
+
+export async function loadTenantAccess(db: D1Database, tenant: TenantRow, user: TenantUserRow): Promise<TenantAccess> {
+  const profile = await one<TenantProfileRow>(db, 'SELECT * FROM profiles WHERE id = ?', user.profile_id);
+  if (!profile) throw new AppError(403, 'PROFILE_MISSING', 'Profil hak akses akun tidak ditemukan.');
+  let storeIds: 'all' | Set<string>;
+  if (profile.all_stores === 1) {
+    storeIds = 'all';
+  } else {
+    const rows = await all<{ store_id: string }>(db, 'SELECT store_id FROM profile_stores WHERE profile_id = ?', profile.id);
+    storeIds = new Set(rows.map((row) => row.store_id));
+  }
+  return {
+    tenant,
+    db,
+    user,
+    profile,
+    permissions: new Set(parsePermissions(profile.permissions_json)),
+    storeIds,
+  };
+}
+
+export async function getTenantAccess(c: Context<AppEnv>): Promise<TenantAccess | null> {
+  const session = await getAuthSession(c);
+  if (!session || session.account_type !== 'tenant' || !session.tenant_id) return null;
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', session.tenant_id);
+  if (!tenant) return null;
+  if (tenant.status !== 'active') {
+    throw new AppError(403, 'TENANT_UNAVAILABLE', 'Toko ini sedang tidak aktif. Hubungi pemilik aplikasi.');
+  }
+  const db = c.env[tenant.db_slot];
+  const user = await one<TenantUserRow>(db, 'SELECT * FROM users WHERE id = ?', session.user_id);
+  if (!user || user.is_active !== 1 || !user.activated_at) return null;
+  return loadTenantAccess(db, tenant, user);
+}
+
+export const requireTenantAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const access = await getTenantAccess(c);
+  if (!access) throw new AppError(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.');
+  c.set('tenantAccess', access);
+  await next();
+};
+
+export function requireTenantPermission(...codes: string[]): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const access = c.get('tenantAccess');
+    if (!codes.some((code) => access.permissions.has(code))) {
+      throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki izin untuk tindakan ini.');
+    }
+    await next();
+  };
+}
+
+export function assertTenantPermission(access: TenantAccess, code: string): void {
+  if (!access.permissions.has(code)) {
+    throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki izin untuk tindakan ini.');
+  }
+}
+
+export function storeAllowed(access: TenantAccess, storeId: string): boolean {
+  return access.storeIds === 'all' || access.storeIds.has(storeId);
+}
+
+export async function accessibleStores(access: TenantAccess): Promise<StoreRow[]> {
+  if (access.storeIds === 'all') {
+    return all<StoreRow>(access.db, 'SELECT * FROM stores ORDER BY is_active DESC, name, id');
+  }
+  const ids = [...access.storeIds];
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => '?').join(', ');
+  return all<StoreRow>(access.db, `SELECT * FROM stores WHERE id IN (${placeholders}) ORDER BY is_active DESC, name, id`, ...ids);
+}
+
+export async function requireStoreAccess(access: TenantAccess, storeId: string): Promise<StoreRow & { is_active: number }> {
+  const store = await one<StoreRow>(access.db, 'SELECT * FROM stores WHERE id = ? AND is_active = 1', storeId);
+  if (!store) throw new AppError(404, 'STORE_NOT_FOUND', 'Toko tidak ditemukan atau tidak aktif.');
+  if (!storeAllowed(access, store.id)) throw new AppError(403, 'STORE_FORBIDDEN', 'Anda tidak memiliki akses ke toko ini.');
+  return store;
 }
 
 export async function lockMessageIfAny(lockedUntil: string | null): Promise<void> {

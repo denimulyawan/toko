@@ -46,3 +46,33 @@ export async function writeAudit(db: D1Database, entry: AuditEntry): Promise<voi
     nowIso(),
   );
 }
+
+export type PlatformAuditEntry = {
+  actorId?: string | null;
+  actorName?: string | null;
+  action: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  tenantId?: string | null;
+  storeId?: string | null;
+  detail?: unknown;
+};
+
+export async function writePlatformAudit(db: D1Database, entry: PlatformAuditEntry): Promise<void> {
+  await run(
+    db,
+    `INSERT INTO platform_audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, tenant_id, store_id, detail, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    uuid(),
+    entry.actorId ? 'platform' : 'system',
+    entry.actorId ?? null,
+    entry.actorName ?? null,
+    entry.action,
+    entry.entityType ?? null,
+    entry.entityId ?? null,
+    entry.tenantId ?? null,
+    entry.storeId ?? null,
+    entry.detail === undefined ? null : JSON.stringify(entry.detail),
+    nowIso(),
+  );
+}

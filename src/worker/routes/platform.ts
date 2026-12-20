@@ -1,47 +1,40 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import type { AppEnv, PlatformUserRow, TenantRow } from '../types';
+import type { AppEnv, TenantRow } from '../types';
 import { TENANT_SLOTS } from '../types';
-import {
-  clearSessionCookie,
-  createSession,
-  getPlatformUser,
-  lockMessageIfAny,
-  nextFailedLoginState,
-  PLATFORM_COOKIE,
-  publicPlatformUser,
-  requirePlatformAuth,
-  revokeSession,
-  setSessionCookie,
-} from '../lib/auth';
-import { getCookie } from 'hono/cookie';
-import { all, one, nowIso, run, isUniqueConstraintError } from '../lib/db';
-import { constantTimeStringEqual, hashPassword, uuid, verifyPassword } from '../lib/crypto';
+import { requirePlatformAuth, requirePlatformPermission } from '../lib/auth';
+import { writePlatformAudit } from '../lib/audit';
+import { uuid } from '../lib/crypto';
+import { all, isUniqueConstraintError, nowIso, one, run } from '../lib/db';
+import { sendAppEmail } from '../lib/email';
 import { AppError, ok, readJson } from '../lib/http';
-import { serializeTenant } from '../lib/serialize';
-import { isValidEmail, isValidSlug, jakartaDayRange, normalizeEmail, normalizeSlug } from '../../shared/domain';
+import { buildActivationUrl, issueAuthToken } from '../lib/tokens';
+import { TENANT_PERMISSION_CODES } from '../../shared/permissions';
+import { isValidSlug, normalizeEmail, normalizeSlug } from '../../shared/domain';
+
+function serializeTenant(row: TenantRow) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    status: row.status,
+    dbSlot: row.db_slot,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function originOf(c: Context): string {
+  return c.env.APP_BASE_URL?.replace(/\/$/, '') || new URL(c.req.url).origin;
+}
 
 const emailSchema = z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Email tidak valid.');
-const passwordSchema = z.string().min(8, 'Kata sandi minimal 8 karakter.').max(200, 'Kata sandi terlalu panjang.');
-
-const bootstrapSchema = z.object({
-  token: z.string().min(1, 'Token wajib diisi.'),
-  name: z.string().trim().min(2, 'Nama minimal 2 karakter.').max(100),
-  email: emailSchema,
-  password: passwordSchema,
-});
-
-const loginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1, 'Kata sandi wajib diisi.').max(200),
-});
 
 const tenantCreateSchema = z.object({
-  name: z.string().trim().min(2, 'Nama toko minimal 2 karakter.').max(100),
-  slug: z.string().trim().min(3, 'Kode toko minimal 3 karakter.').max(32).refine(isValidSlug, 'Gunakan huruf kecil, angka, atau tanda hubung.'),
-  ownerName: z.string().trim().min(2, 'Nama pemilik minimal 2 karakter.').max(100),
+  name: z.string().trim().min(2, 'Nama tenant minimal 2 karakter.').max(100),
+  slug: z.string().trim().max(32).optional(),
+  ownerName: z.string().trim().min(2, 'Nama akun pertama minimal 2 karakter.').max(100),
   ownerEmail: emailSchema,
-  ownerPassword: passwordSchema,
 });
 
 const tenantPatchSchema = z
@@ -52,244 +45,201 @@ const tenantPatchSchema = z
   .refine((v) => v.name !== undefined || v.status !== undefined, 'Tidak ada perubahan yang dikirim.');
 
 export const platformRoutes = new Hono<AppEnv>();
+platformRoutes.use('*', requirePlatformAuth);
 
-platformRoutes.get('/auth/setup-status', async (c) => {
-  const count = await one<{ count: number }>(c.env.PLATFORM_DB, 'SELECT COUNT(*) AS count FROM platform_users');
-  return ok(c, { needsBootstrap: (count?.count ?? 0) === 0 });
+platformRoutes.get('/me', async (c) => {
+  const access = c.get('platformAccess');
+  return ok(c, {
+    user: {
+      id: access.user.id,
+      email: access.user.email,
+      name: access.user.name,
+      isCreator: access.isCreator,
+      permissions: [...access.permissions],
+    },
+  });
 });
 
-platformRoutes.post('/bootstrap', async (c) => {
-  const body = await readJson(c, bootstrapSchema);
-  if (!c.env.BOOTSTRAP_TOKEN) {
-    throw new AppError(503, 'BOOTSTRAP_DISABLED', 'Pembuatan pemilik pertama belum diatur di server.');
-  }
-  if (!constantTimeStringEqual(body.token, c.env.BOOTSTRAP_TOKEN)) {
-    throw new AppError(403, 'INVALID_BOOTSTRAP_TOKEN', 'Token penyiapan tidak valid.');
-  }
-  const count = await one<{ count: number }>(c.env.PLATFORM_DB, 'SELECT COUNT(*) AS count FROM platform_users');
-  if ((count?.count ?? 0) > 0) {
-    throw new AppError(409, 'ALREADY_BOOTSTRAPPED', 'Pemilik aplikasi sudah pernah dibuat. Silakan masuk.');
-  }
-  const id = uuid();
-  const now = nowIso();
-  const passwordHash = await hashPassword(body.password);
-  await run(
+platformRoutes.get('/tenants', requirePlatformPermission('platform.tenants.view'), async (c) => {
+  const rows = await all<TenantRow & { account_count: number }>(
     c.env.PLATFORM_DB,
-    'INSERT INTO platform_users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-    id,
-    normalizeEmail(body.email),
-    body.name,
-    passwordHash,
-    now,
+    `SELECT t.*, (SELECT COUNT(*) FROM login_directory d WHERE d.tenant_id = t.id) AS account_count
+     FROM tenants t ORDER BY t.created_at DESC`,
   );
-  return ok(c, { user: { id, email: normalizeEmail(body.email), name: body.name } }, 201);
+  return ok(c, { tenants: rows.map((row) => ({ ...serializeTenant(row), accountCount: row.account_count })) });
 });
 
-platformRoutes.post('/auth/login', async (c) => {
-  const body = await readJson(c, loginSchema);
-  const email = normalizeEmail(body.email);
-  const user = await one<PlatformUserRow>(c.env.PLATFORM_DB, 'SELECT * FROM platform_users WHERE email = ?', email);
-  if (!user) throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi tidak sesuai.');
-  await lockMessageIfAny(user.locked_until);
-  const valid = await verifyPassword(body.password, user.password_hash);
-  if (!valid) {
-    const next = nextFailedLoginState(user.failed_attempts);
-    await run(
-      c.env.PLATFORM_DB,
-      'UPDATE platform_users SET failed_attempts = ?, locked_until = ? WHERE id = ?',
-      next.failed,
-      next.lockedUntil,
-      user.id,
-    );
-    if (next.lockedUntil) {
-      throw new AppError(429, 'LOGIN_LOCKED', 'Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.');
-    }
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi tidak sesuai.');
-  }
-  await run(c.env.PLATFORM_DB, 'UPDATE platform_users SET failed_attempts = 0, locked_until = NULL WHERE id = ?', user.id);
-  const session = await createSession(c.env.PLATFORM_DB, 'platform_sessions', user.id, c.req.header('user-agent') ?? null);
-  setSessionCookie(c, PLATFORM_COOKIE, session.token, session.expiresAt);
-  return ok(c, { user: publicPlatformUser(user) });
-});
-
-platformRoutes.post('/auth/logout', async (c) => {
-  await revokeSession(c.env.PLATFORM_DB, 'platform_sessions', getCookie(c, PLATFORM_COOKIE));
-  clearSessionCookie(c, PLATFORM_COOKIE);
-  return ok(c, { loggedOut: true });
-});
-
-platformRoutes.get('/auth/me', async (c) => {
-  const user = await getPlatformUser(c);
-  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.');
-  return ok(c, { user });
-});
-
-platformRoutes.use('/tenants', requirePlatformAuth);
-platformRoutes.use('/tenants/*', requirePlatformAuth);
-
-platformRoutes.get('/tenants', async (c) => {
-  const tenants = await all<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants ORDER BY created_at DESC');
-  return ok(c, { tenants: tenants.map(serializeTenant) });
-});
-
-platformRoutes.post('/tenants', async (c) => {
+platformRoutes.post('/tenants', requirePlatformPermission('platform.tenants.create'), async (c) => {
+  const actor = c.get('platformAccess');
   const body = await readJson(c, tenantCreateSchema);
-  const slug = normalizeSlug(body.slug);
-  const existing = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE slug = ?', slug);
-  if (existing) throw new AppError(409, 'SLUG_TAKEN', 'Kode toko sudah dipakai. Gunakan kode lain.');
+  const ownerEmail = normalizeEmail(body.ownerEmail);
+  const slug = body.slug ? normalizeSlug(body.slug) : `tenant-${uuid().slice(0, 6)}`;
+  if (!isValidSlug(slug)) throw new AppError(400, 'INVALID_SLUG', 'Kode tenant tidak valid (huruf kecil, angka, tanda hubung; 3–32 karakter).');
+
+  const slugTaken = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE slug = ?', slug);
+  if (slugTaken) throw new AppError(409, 'SLUG_TAKEN', 'Kode tenant sudah dipakai.');
+  const emailTaken = await one<{ email: string }>(c.env.PLATFORM_DB, 'SELECT email FROM login_directory WHERE email = ?', ownerEmail);
+  if (emailTaken) throw new AppError(409, 'EMAIL_TAKEN', 'Email sudah dipakai akun lain.');
 
   const usedRows = await all<{ db_slot: string }>(c.env.PLATFORM_DB, 'SELECT db_slot FROM tenants');
-  const usedSlots = new Set(usedRows.map((r) => r.db_slot));
+  const usedSlots = new Set(usedRows.map((row) => row.db_slot));
   const freeSlot = TENANT_SLOTS.find((slot) => !usedSlots.has(slot));
   if (!freeSlot) {
-    throw new AppError(409, 'NO_TENANT_SLOT', 'Kapasitas paket gratis (9 toko) sudah penuh. Naikkan paket Cloudflare sebelum menambah toko.');
+    throw new AppError(409, 'NO_TENANT_SLOT', 'Kapasitas tenant pada paket gratis (9 tenant) sudah penuh. Naikkan paket Cloudflare sebelum menambah tenant.');
   }
 
-  const id = uuid();
+  const tenantId = uuid();
+  const profileId = uuid();
+  const userId = uuid();
   const now = nowIso();
-  const ownerEmail = normalizeEmail(body.ownerEmail);
   try {
     await run(
       c.env.PLATFORM_DB,
-      `INSERT INTO tenants (id, slug, name, status, db_slot, owner_email, owner_name, created_at, updated_at)
-       VALUES (?, ?, ?, 'provisioning', ?, ?, ?, ?, ?)`,
-      id,
+      `INSERT INTO tenants (id, slug, name, status, db_slot, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?, ?)`,
+      tenantId,
       slug,
       body.name,
       freeSlot,
-      ownerEmail,
-      body.ownerName,
       now,
       now,
     );
   } catch (error) {
-    if (isUniqueConstraintError(error)) throw new AppError(409, 'SLUG_TAKEN', 'Kode toko sudah dipakai. Gunakan kode lain.');
+    if (isUniqueConstraintError(error)) throw new AppError(409, 'SLUG_TAKEN', 'Kode tenant sudah dipakai.');
     throw error;
   }
 
   const tenantDb = c.env[freeSlot];
-  const ownerId = uuid();
-  const branchId = uuid();
-  const passwordHash = await hashPassword(body.ownerPassword);
-  const ownerAgent = c.get('platformUser');
   try {
     await tenantDb.batch([
       tenantDb
         .prepare(
-          `INSERT INTO branches (id, code, name, address, phone, is_active, created_at, updated_at)
-           VALUES (?, 'PUSAT', 'Cabang Utama', NULL, NULL, 1, ?, ?)`,
+          `INSERT INTO profiles (id, name, permissions_json, all_stores, created_at, updated_at)
+           VALUES (?, 'Akses Penuh', ?, 1, ?, ?)`,
         )
-        .bind(branchId, now, now),
+        .bind(profileId, JSON.stringify(TENANT_PERMISSION_CODES), now, now),
       tenantDb
         .prepare(
-          `INSERT INTO users (id, email, name, password_hash, role, is_active, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'owner', 1, ?, ?)`,
+          `INSERT INTO users (id, email, name, password_hash, profile_id, is_active, activated_at, created_at, updated_at)
+           VALUES (?, ?, ?, NULL, ?, 1, NULL, ?, ?)`,
         )
-        .bind(ownerId, ownerEmail, body.ownerName, passwordHash, now, now),
-      tenantDb.prepare('INSERT INTO user_branches (user_id, branch_id) VALUES (?, ?)').bind(ownerId, branchId),
+        .bind(userId, ownerEmail, body.ownerName, profileId, now, now),
       tenantDb
         .prepare(
           `INSERT INTO audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, detail, created_at)
            VALUES (?, 'platform', ?, ?, 'tenant.created', 'tenant', ?, ?, ?)`,
         )
-        .bind(uuid(), ownerAgent.id, ownerAgent.name, id, JSON.stringify({ slug, ownerEmail }), now),
+        .bind(uuid(), actor.user.id, actor.user.name, tenantId, JSON.stringify({ slug, ownerEmail }), now),
     ]);
-    await run(c.env.PLATFORM_DB, "UPDATE tenants SET status = 'active', updated_at = ? WHERE id = ?", nowIso(), id);
   } catch (error) {
-    // Kompensasi: jangan sisakan pendaftaran tenant yang tidak memiliki akun pemilik.
+    await run(c.env.PLATFORM_DB, 'DELETE FROM tenants WHERE id = ?', tenantId).catch(() => undefined);
+    throw error;
+  }
+  try {
+    await c.env.PLATFORM_DB.batch([
+      c.env.PLATFORM_DB
+        .prepare("INSERT INTO login_directory (email, account_type, tenant_id, user_id, created_at) VALUES (?, 'tenant', ?, ?, ?)")
+        .bind(ownerEmail, tenantId, userId, now),
+      c.env.PLATFORM_DB
+        .prepare(
+          `INSERT INTO platform_audit_logs (id, actor_type, actor_id, actor_name, action, entity_type, entity_id, tenant_id, detail, created_at)
+           VALUES (?, 'platform', ?, ?, 'tenant.created', 'tenant', ?, ?, ?, ?)`,
+        )
+        .bind(uuid(), actor.user.id, actor.user.name, tenantId, tenantId, JSON.stringify({ slug, ownerEmail }), now),
+    ]);
+  } catch (error) {
     try {
-      await run(c.env.PLATFORM_DB, 'DELETE FROM tenants WHERE id = ?', id);
+      await tenantDb.batch([
+        tenantDb.prepare('DELETE FROM profile_stores'),
+        tenantDb.prepare('DELETE FROM users'),
+        tenantDb.prepare('DELETE FROM profiles'),
+        tenantDb.prepare('DELETE FROM audit_logs'),
+      ]);
     } catch (cleanupError) {
-      console.error('Gagal membersihkan tenant setengah jadi', cleanupError);
+      console.error('Gagal membersihkan database tenant setelah pendaftaran gagal', cleanupError);
     }
-    if (isUniqueConstraintError(error)) {
-      throw new AppError(409, 'OWNER_EMAIL_TAKEN', 'Email pemilik sudah terdaftar di toko ini.');
-    }
+    await run(c.env.PLATFORM_DB, 'DELETE FROM tenants WHERE id = ?', tenantId).catch(() => undefined);
+    if (isUniqueConstraintError(error)) throw new AppError(409, 'EMAIL_TAKEN', 'Email sudah dipakai akun lain.');
     throw error;
   }
 
-  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', id);
-  return ok(c, { tenant: tenant ? serializeTenant(tenant) : null }, 201);
+  let emailSent = false;
+  try {
+    const issued = await issueAuthToken(c.env, { accountType: 'tenant', tenantId, userId, purpose: 'activation' });
+    await sendAppEmail(c.env, {
+      to: ownerEmail,
+      subject: `Aktivasi tenant ${body.name}`,
+      text: `Halo ${body.ownerName},\n\nTenant ${body.name} sudah dibuat. Buka tautan berikut untuk mengatur kata sandi akun pertama (berlaku 7 hari):\n${buildActivationUrl(originOf(c), issued.token)}\n\nAnda juga dapat masuk dengan Google memakai email ini.`,
+    });
+    emailSent = true;
+  } catch (error) {
+    console.error('Gagal mengirim email aktivasi tenant', error);
+  }
+
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', tenantId);
+  return ok(c, { tenant: tenant ? serializeTenant(tenant) : null, ownerEmail, emailSent }, 201);
 });
 
-platformRoutes.patch('/tenants/:id', async (c) => {
-  const id = c.req.param('id');
+platformRoutes.get('/tenants/:id', requirePlatformPermission('platform.tenants.view'), async (c) => {
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', c.req.param('id'));
+  if (!tenant) throw new AppError(404, 'TENANT_NOT_FOUND', 'Tenant tidak ditemukan.');
+  return ok(c, { tenant: serializeTenant(tenant) });
+});
+
+platformRoutes.patch('/tenants/:id', requirePlatformPermission('platform.tenants.manage'), async (c) => {
+  const actor = c.get('platformAccess');
+  const tenantId = c.req.param('id');
   const body = await readJson(c, tenantPatchSchema);
-  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', id);
-  if (!tenant) throw new AppError(404, 'TENANT_NOT_FOUND', 'Toko tidak ditemukan.');
-  if (tenant.status === 'provisioning') {
-    throw new AppError(409, 'TENANT_NOT_READY', 'Toko belum selesai disiapkan.');
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', tenantId);
+  if (!tenant) throw new AppError(404, 'TENANT_NOT_FOUND', 'Tenant tidak ditemukan.');
+  const name = body.name ?? tenant.name;
+  const status = body.status ?? tenant.status;
+  await run(c.env.PLATFORM_DB, 'UPDATE tenants SET name = ?, status = ?, updated_at = ? WHERE id = ?', name, status, nowIso(), tenantId);
+  if (status === 'suspended' && tenant.status !== 'suspended') {
+    await run(c.env.PLATFORM_DB, "DELETE FROM auth_sessions WHERE account_type = 'tenant' AND tenant_id = ?", tenantId);
   }
-  const nextName = body.name ?? tenant.name;
-  const nextStatus = body.status ?? tenant.status;
-  await run(
-    c.env.PLATFORM_DB,
-    'UPDATE tenants SET name = ?, status = ?, updated_at = ? WHERE id = ?',
-    nextName,
-    nextStatus,
-    nowIso(),
-    id,
-  );
-  const updated = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', id);
+  await writePlatformAudit(c.env.PLATFORM_DB, {
+    actorId: actor.user.id,
+    actorName: actor.user.name,
+    action: 'tenant.updated',
+    entityType: 'tenant',
+    entityId: tenantId,
+    tenantId,
+    detail: { name, status },
+  });
+  const updated = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', tenantId);
   return ok(c, { tenant: updated ? serializeTenant(updated) : null });
 });
 
-platformRoutes.get('/tenants/:id/overview', async (c) => {
-  const id = c.req.param('id');
-  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', id);
-  if (!tenant) throw new AppError(404, 'TENANT_NOT_FOUND', 'Toko tidak ditemukan.');
-  const platformUser = c.get('platformUser');
+platformRoutes.delete('/tenants/:id', requirePlatformPermission('platform.tenants.delete'), async (c) => {
+  const actor = c.get('platformAccess');
+  const tenantId = c.req.param('id');
+  const tenant = await one<TenantRow>(c.env.PLATFORM_DB, 'SELECT * FROM tenants WHERE id = ?', tenantId);
+  if (!tenant) throw new AppError(404, 'TENANT_NOT_FOUND', 'Tenant tidak ditemukan.');
   const tenantDb = c.env[tenant.db_slot];
-  const now = nowIso();
-  await run(
-    c.env.PLATFORM_DB,
-    `INSERT INTO support_access_logs (id, platform_user_id, tenant_id, action, created_at) VALUES (?, ?, ?, ?, ?)`,
-    uuid(),
-    platformUser.id,
-    tenant.id,
-    'overview.read',
-    now,
-  );
 
-  const { startUtc, endUtc } = jakartaDayRange(new Date());
-  const counts = await one<{ branches: number; users: number; products: number }>(
-    tenantDb,
-    `SELECT
-       (SELECT COUNT(*) FROM branches) AS branches,
-       (SELECT COUNT(*) FROM users) AS users,
-       (SELECT COUNT(*) FROM products) AS products`,
-  );
-  const salesToday = await one<{ count: number; total: number }>(
-    tenantDb,
-    `SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total
-     FROM sales WHERE status = 'posted' AND created_at >= ? AND created_at < ?`,
-    startUtc,
-    endUtc,
-  );
-  const receivables = await one<{ total: number; count: number }>(
-    tenantDb,
-    `SELECT COALESCE(SUM(total - paid_amount), 0) AS total, COUNT(*) AS count
-     FROM sales WHERE sale_type = 'credit' AND status = 'posted' AND total > paid_amount`,
-  );
-  const lowStock = await one<{ count: number }>(
-    tenantDb,
-    `SELECT COUNT(*) AS count
-     FROM products p CROSS JOIN branches b
-     LEFT JOIN branch_stocks bs ON bs.product_id = p.id AND bs.branch_id = b.id
-     WHERE p.is_active = 1 AND b.is_active = 1 AND p.min_stock_milli > 0
-       AND COALESCE(bs.qty_milli, 0) < p.min_stock_milli`,
-  );
-  return ok(c, {
-    tenant: serializeTenant(tenant),
-    summary: {
-      branches: counts?.branches ?? 0,
-      users: counts?.users ?? 0,
-      products: counts?.products ?? 0,
-      salesTodayCount: salesToday?.count ?? 0,
-      salesTodayTotal: salesToday?.total ?? 0,
-      receivablesTotal: receivables?.total ?? 0,
-      receivablesCount: receivables?.count ?? 0,
-      lowStockCount: lowStock?.count ?? 0,
-    },
+  await run(c.env.PLATFORM_DB, 'DELETE FROM login_directory WHERE tenant_id = ?', tenantId);
+  await run(c.env.PLATFORM_DB, "DELETE FROM auth_sessions WHERE account_type = 'tenant' AND tenant_id = ?", tenantId);
+  await run(c.env.PLATFORM_DB, "DELETE FROM auth_tokens WHERE account_type = 'tenant' AND tenant_id = ?", tenantId);
+  await run(c.env.PLATFORM_DB, 'DELETE FROM oauth_identities WHERE tenant_id = ?', tenantId);
+
+  // Daftar tabel operasional akan ditambah saat modul masing-masing dibuat.
+  const statements: D1PreparedStatement[] = [];
+  for (const table of ['profile_stores', 'users', 'profiles', 'stores', 'audit_logs']) {
+    statements.push(tenantDb.prepare(`DELETE FROM ${table}`));
+  }
+  await tenantDb.batch(statements);
+  await run(c.env.PLATFORM_DB, 'DELETE FROM tenants WHERE id = ?', tenantId);
+  await writePlatformAudit(c.env.PLATFORM_DB, {
+    actorId: actor.user.id,
+    actorName: actor.user.name,
+    action: 'tenant.deleted_permanently',
+    entityType: 'tenant',
+    entityId: tenantId,
+    tenantId,
+    detail: { slug: tenant.slug, name: tenant.name },
   });
+  return ok(c, { deleted: true });
 });
+
+// Pengelolaan akun/profil platform, mode platform ke data tenant, dan ringkasan dashboard
+// ditambahkan pada tahap berikutnya.

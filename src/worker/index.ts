@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './types';
+import { authRoutes } from './routes/auth';
 import { platformRoutes } from './routes/platform';
 import { tenantRoutes } from './routes/tenant';
 import { errorResponse, ok } from './lib/http';
@@ -17,8 +18,9 @@ app.get('/api/health', async (c) => {
   return ok(c, { status: database === 'ok' ? 'ok' : 'degraded', database, time: new Date().toISOString() });
 });
 
+app.route('/api/auth', authRoutes);
 app.route('/api/platform', platformRoutes);
-app.route('/api/t/:slug', tenantRoutes);
+app.route('/api/tenant', tenantRoutes);
 
 app.all('/api/*', (c) => {
   return c.json({ error: { code: 'NOT_FOUND', message: 'Endpoint API tidak ditemukan.' } }, 404);

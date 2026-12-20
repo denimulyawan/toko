@@ -121,3 +121,18 @@ CREATE TABLE platform_audit_logs (
 
 CREATE INDEX idx_platform_audit_created ON platform_audit_logs(created_at);
 CREATE INDEX idx_platform_audit_tenant ON platform_audit_logs(tenant_id, created_at);
+
+-- Antrean email keluar. Pada development tanpa penyedia email, isi tabel ini dapat dipakai
+-- untuk mengambil tautan aktivasi/reset. Pada production, worker mengirim dan memperbarui status.
+CREATE TABLE email_outbox (
+  id TEXT PRIMARY KEY,
+  to_email TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  text_body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','failed')),
+  error TEXT,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+
+CREATE INDEX idx_email_outbox_status ON email_outbox(status, created_at);

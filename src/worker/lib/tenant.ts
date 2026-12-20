@@ -1,117 +1,70 @@
-import type { PriceLevel, TenantRole } from '../../shared/domain';
-import type { TenantUser } from '../types';
-import { all, one } from './db';
-import { AppError } from './http';
+import type { TenantAccess, TenantProfileRow, TenantUserRow, StoreRow } from '../types';
+import { all, one, placeholders } from './db';
+import { parsePermissions } from './auth';
 
-export type BranchRow = {
-  id: string;
-  code: string;
-  name: string;
-  address: string | null;
-  phone: string | null;
-  is_active: number;
-  created_at: string;
-  updated_at: string;
+export type ProfileData = {
+  profile: TenantProfileRow;
+  permissions: string[];
+  storeIds: 'all' | Set<string>;
 };
 
-export type ProductRow = {
-  id: string;
-  sku: string;
-  name: string;
-  category: string | null;
-  base_unit: string;
-  sell_unit: string;
-  conversion_factor_milli: number;
-  price_retail: number;
-  price_wholesale: number | null;
-  price_project: number | null;
-  min_stock_milli: number;
-  is_active: number;
-  created_at: string;
-  updated_at: string;
-};
-
-export type CustomerRow = {
-  id: string;
-  name: string;
-  phone: string | null;
-  address: string | null;
-  price_level: PriceLevel;
-  credit_limit: number;
-  credit_term_days: number;
-  is_active: number;
-  created_at: string;
-  updated_at: string;
-};
-
-export function isManager(user: Pick<TenantUser, 'role'>): boolean {
-  return user.role === 'owner' || user.role === 'admin';
+export async function profileStoreIds(db: D1Database, profileId: string, allStores: number): Promise<'all' | Set<string>> {
+  if (allStores === 1) return 'all';
+  const rows = await all<{ store_id: string }>(db, 'SELECT store_id FROM profile_stores WHERE profile_id = ?', profileId);
+  return new Set(rows.map((row) => row.store_id));
 }
 
-export async function requireActiveBranch(db: D1Database, user: TenantUser, branchId: string): Promise<BranchRow> {
-  const branch = await one<BranchRow>(db, 'SELECT * FROM branches WHERE id = ? AND is_active = 1', branchId);
-  if (!branch) throw new AppError(404, 'BRANCH_NOT_FOUND', 'Cabang tidak ditemukan atau tidak aktif.');
-  if (user.role === 'cashier') {
-    const assigned = await one<{ ok: number }>(
-      db,
-      'SELECT 1 AS ok FROM user_branches WHERE user_id = ? AND branch_id = ?',
-      user.id,
-      branchId,
-    );
-    if (!assigned) throw new AppError(403, 'BRANCH_FORBIDDEN', 'Anda tidak ditugaskan di cabang ini.');
+export async function loadProfileData(db: D1Database, profileId: string): Promise<ProfileData | null> {
+  const profile = await one<TenantProfileRow>(db, 'SELECT * FROM profiles WHERE id = ?', profileId);
+  if (!profile) return null;
+  const permissions = parsePermissions(profile.permissions_json);
+  const storeIds = await profileStoreIds(db, profile.id, profile.all_stores);
+  return { profile, permissions, storeIds };
+}
+
+export function actorCanCover(
+  access: TenantAccess,
+  permissions: readonly string[],
+  storeIds: 'all' | ReadonlySet<string>,
+): boolean {
+  const actorPermissions = access.permissions;
+  if ([...new Set(permissions)].some((code) => !actorPermissions.has(code))) return false;
+  if (access.storeIds === 'all') return true;
+  if (storeIds === 'all') return false;
+  for (const storeId of storeIds) {
+    if (!access.storeIds.has(storeId)) return false;
   }
-  return branch;
+  return true;
 }
 
-export async function listAccessibleBranches(db: D1Database, user: TenantUser): Promise<BranchRow[]> {
-  if (isManager(user)) {
-    return all<BranchRow>(db, 'SELECT * FROM branches ORDER BY is_active DESC, name, id');
-  }
-  return all<BranchRow>(
-    db,
-    `SELECT b.* FROM branches b JOIN user_branches ub ON ub.branch_id = b.id
-     WHERE ub.user_id = ? AND b.is_active = 1 ORDER BY b.name, b.id`,
-    user.id,
-  );
+export function actorCoversProfile(access: TenantAccess, profile: ProfileData): boolean {
+  return actorCanCover(access, profile.permissions, profile.storeIds);
 }
 
-export async function listAccessibleBranchIds(db: D1Database, user: TenantUser): Promise<string[]> {
-  const rows = await listAccessibleBranches(db, user);
-  return rows.filter((b) => b.is_active === 1).map((b) => b.id);
+export async function validateStoreIdsExist(db: D1Database, storeIds: readonly string[]): Promise<string[]> {
+  const unique = [...new Set(storeIds)];
+  if (unique.length === 0) return [];
+  const rows = await all<{ id: string }>(db, `SELECT id FROM stores WHERE id IN (${placeholders(unique.length)})`, ...unique);
+  const existing = new Set(rows.map((row) => row.id));
+  return unique.filter((id) => !existing.has(id));
 }
 
-/**
- * Mengembalikan potongan SQL untuk membatasi kolom branch_id pada query laporan.
- * alias harus berupa identifier tetap dari kode, bukan masukan pengguna.
- */
-export async function branchScope(
+export async function getUserWithProfile(
   db: D1Database,
-  user: TenantUser,
-  alias: string,
-  requestedBranchId?: string | null,
-): Promise<{ sql: string; params: unknown[] }> {
-  if (requestedBranchId) {
-    await requireActiveBranch(db, user, requestedBranchId);
-    return { sql: ` AND ${alias}.branch_id = ?`, params: [requestedBranchId] };
-  }
-  if (user.role === 'cashier') {
-    return {
-      sql: ` AND ${alias}.branch_id IN (
-        SELECT ub.branch_id FROM user_branches ub JOIN branches b ON b.id = ub.branch_id
-        WHERE ub.user_id = ? AND b.is_active = 1
-      )`,
-      params: [user.id],
-    };
-  }
-  return { sql: '', params: [] };
+  userId: string,
+): Promise<{ user: TenantUserRow; profile: ProfileData } | null> {
+  const user = await one<TenantUserRow>(db, 'SELECT * FROM users WHERE id = ?', userId);
+  if (!user) return null;
+  const profile = await loadProfileData(db, user.profile_id);
+  if (!profile) return null;
+  return { user, profile };
 }
 
-export function roleLabel(role: TenantRole): string {
-  if (role === 'owner') return 'Pemilik Toko';
-  if (role === 'admin') return 'Admin';
-  return 'Kasir';
-}
-
-export function publicUser(row: { id: string; email: string; name: string; role: TenantRole; is_active: number }) {
-  return { id: row.id, email: row.email, name: row.name, role: row.role, isActive: row.is_active === 1 };
+export async function activeStoreRows(access: TenantAccess): Promise<StoreRow[]> {
+  if (access.storeIds === 'all') {
+    return all<StoreRow>(access.db, 'SELECT * FROM stores ORDER BY name, id');
+  }
+  const ids = [...access.storeIds];
+  if (ids.length === 0) return [];
+  return all<StoreRow>(access.db, `SELECT * FROM stores WHERE id IN (${placeholders(ids.length)}) ORDER BY name, id`, ...ids);
 }

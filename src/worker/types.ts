@@ -1,5 +1,3 @@
-import type { TenantRole } from '../shared/domain';
-
 export const TENANT_SLOTS = [
   'TENANT_01',
   'TENANT_02',
@@ -27,32 +25,69 @@ export interface Env {
   TENANT_09: D1Database;
   BOOTSTRAP_TOKEN?: string;
   ASSETS?: Fetcher;
+  APP_BASE_URL?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  EMAIL_PROVIDER?: string;
+  EMAIL_FROM?: string;
+  RESEND_API_KEY?: string;
+}
+
+export interface PlatformProfileRow {
+  id: string;
+  name: string;
+  permissions_json: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface PlatformUserRow {
   id: string;
   email: string;
   name: string;
-  password_hash: string;
+  password_hash: string | null;
+  is_creator: number;
+  profile_id: string | null;
+  is_active: number;
+  activated_at: string | null;
   failed_attempts: number;
   locked_until: string | null;
   created_at: string;
-}
-
-export interface PublicPlatformUser {
-  id: string;
-  email: string;
-  name: string;
+  updated_at: string;
 }
 
 export interface TenantRow {
   id: string;
   slug: string;
   name: string;
-  status: 'provisioning' | 'active' | 'suspended';
+  status: 'active' | 'suspended';
   db_slot: TenantSlot;
-  owner_email: string;
-  owner_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlatformAccess {
+  user: PlatformUserRow;
+  isCreator: boolean;
+  permissions: Set<string>;
+}
+
+export interface StoreRow {
+  id: string;
+  code: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TenantProfileRow {
+  id: string;
+  name: string;
+  permissions_json: string;
+  all_stores: number;
   created_at: string;
   updated_at: string;
 }
@@ -61,29 +96,29 @@ export interface TenantUserRow {
   id: string;
   email: string;
   name: string;
-  password_hash: string;
-  role: TenantRole;
+  password_hash: string | null;
+  profile_id: string;
   is_active: number;
+  activated_at: string | null;
   failed_attempts: number;
   locked_until: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface TenantUser {
-  id: string;
-  email: string;
-  name: string;
-  role: TenantRole;
-  branchIds: string[];
+export interface TenantAccess {
+  tenant: TenantRow;
+  db: D1Database;
+  user: TenantUserRow;
+  profile: TenantProfileRow;
+  permissions: Set<string>;
+  storeIds: 'all' | Set<string>;
 }
 
 export type AppEnv = {
   Bindings: Env;
   Variables: {
-    platformUser: PublicPlatformUser;
-    tenant: TenantRow;
-    tenantDb: D1Database;
-    tenantUser: TenantUser;
+    platformAccess: PlatformAccess;
+    tenantAccess: TenantAccess;
   };
 };
