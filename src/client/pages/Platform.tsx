@@ -6,7 +6,7 @@ import { api, errorText, isUnauthorized } from '../lib/api';
 import { ErrorBox, Field, Loading, PageTitle, statusLabel } from '../components';
 
 type PlatformContext = { session: SessionPlatform };
-function usePlatformContext() {
+export function usePlatformContext() {
   return useOutletContext<PlatformContext>();
 }
 
@@ -49,6 +49,8 @@ export function PlatformLayout() {
       </p>
       <nav>
         <NavLink to="/platform" end>Daftar Tenant</NavLink>
+        {(session.user.isCreator || can(session.user.permissions, 'platform.profiles.view')) && <NavLink to="/platform/profiles">Profil Platform</NavLink>}
+        {(session.user.isCreator || can(session.user.permissions, 'platform.accounts.view')) && <NavLink to="/platform/accounts">Akun Platform</NavLink>}
       </nav>
       <Outlet context={{ session } satisfies PlatformContext} />
     </main>

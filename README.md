@@ -8,6 +8,7 @@ Status: implementasi bertahap di branch `feat/final-v1`. `main` masih menyimpan 
 
 - Login tunggal berbasis email + kata sandi; aktivasi akun dan reset kata sandi lewat tautan email; sesi terpusat; penangguhan tenant mencabut sesi.
 - Akun pembuat permanen, area platform: daftar/buat/detail/tangguh/aktifkan/hapus tenant.
+- Pengelolaan profil dan akun platform: profil izin platform, akun platform lain dengan aktivasi email, nonaktif/aktifkan, hapus permanen; akun pembuat permanen tidak dapat diubah/dihapus.
 - Mode platform: pemilik aplikasi atau akun platform berizin dapat masuk ke data tenant (lihat/ubah) dengan audit aktor platform.
 - Ruang Manajemen Tenant: multi-toko, profil izin bebas (izin per tindakan + lingkup toko), akun tenant dengan aturan subset izin.
 - Katalog: barang stok/jasa, multi-satuan jual, harga jual per satuan; pelanggan; pemasok. Harga beli dicatat per transaksi pembelian. Diskon penjualan diisi manual per nota.

@@ -2,6 +2,7 @@ import { Link, Route, Routes } from 'react-router-dom';
 import { useEffect } from 'react';
 import { ActivatePage, ForgotPasswordPage, LoginPage, ResetPasswordPage } from './pages/Login';
 import { PlatformHomePage, PlatformLayout, PlatformTenantPage } from './pages/Platform';
+import { PlatformAccountsPage, PlatformProfilesPage } from './pages/PlatformAccounts';
 import {
   AccountsPage,
   ProfilesPage,
@@ -46,6 +47,8 @@ export default function App() {
       <Route path="/platform" element={<PlatformLayout />}>
         <Route index element={<PlatformHomePage />} />
         <Route path="tenants/:id" element={<PlatformTenantPage />} />
+        <Route path="profiles" element={<PlatformProfilesPage />} />
+        <Route path="accounts" element={<PlatformAccountsPage />} />
         <Route path="tenants/:tenantId/workspace" element={<TenantLayout mode="platform" />}>
           <Route index element={<TenantHomePage />} />
           <Route path="stores" element={<StoresPage />} />

@@ -11,6 +11,7 @@ import { AppError, ok, readJson } from '../lib/http';
 import { buildActivationUrl, issueAuthToken } from '../lib/tokens';
 import { TENANT_PERMISSION_CODES } from '../../shared/permissions';
 import { isValidSlug, normalizeEmail, normalizeSlug } from '../../shared/domain';
+import { platformAccountsRoutes } from './platform-accounts';
 
 function serializeTenant(row: TenantRow) {
   return {
@@ -316,5 +317,4 @@ platformRoutes.get('/tenants/:id/context', async (c) => {
   });
 });
 
-// Pengelolaan akun/profil platform, mode platform ke data tenant, dan ringkasan dashboard
-// ditambahkan pada tahap berikutnya.
+platformRoutes.route('/', platformAccountsRoutes);
