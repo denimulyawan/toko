@@ -1,4 +1,4 @@
-import { TENANT_PERMISSIONS } from './permissions';
+import { PLATFORM_PERMISSIONS, TENANT_PERMISSIONS } from './permissions';
 
 export type CrudKey = 'create' | 'read' | 'edit' | 'delete';
 
@@ -134,3 +134,46 @@ export const TENANT_PERMISSION_MENUS: readonly PermissionMenu[] = [
 export const PERMISSION_MENU_CODES: readonly string[] = [...new Set(TENANT_PERMISSION_MENUS.flatMap((item) => item.actions.flatMap((action) => action.codes)))];
 // Penjaga agar katalog izin dan pengelompokan menu tidak saling tertinggal.
 export const UNGROUPED_PERMISSION_CODES: readonly string[] = TENANT_PERMISSIONS.map((permission) => permission.code).filter((code) => !PERMISSION_MENU_CODES.includes(code));
+
+/** Pengelompokan izin area platform, juga hanya empat centang per menu. */
+export const PLATFORM_PERMISSION_MENUS: readonly PermissionMenu[] = [
+  menu('Dashboard Platform', 'Ringkasan lintas tenant.', {
+    create: [], read: ['platform.dashboard.view'], edit: [], delete: [],
+  }),
+  menu('Tenant', 'Daftar, buat, ubah, dan hapus tenant.', {
+    create: ['platform.tenants.create'],
+    read: ['platform.tenants.view'],
+    edit: ['platform.tenants.manage'],
+    delete: ['platform.tenants.delete'],
+  }),
+  menu('Data Tenant (Mode Platform)', 'Melihat atau mengubah data operasional tenant dari area platform.', {
+    create: [],
+    read: ['platform.tenant_data.view'],
+    edit: ['platform.tenant_data.edit'],
+    delete: [],
+  }),
+  menu('Akun Platform', 'Melihat dan mengelola akun platform.', {
+    create: ['platform.accounts.manage'],
+    read: ['platform.accounts.view'],
+    edit: ['platform.accounts.manage'],
+    delete: ['platform.accounts.manage'],
+  }),
+  menu('Profil Platform', 'Melihat dan mengelola profil izin platform.', {
+    create: ['platform.profiles.manage'],
+    read: ['platform.profiles.view'],
+    edit: ['platform.profiles.manage'],
+    delete: ['platform.profiles.manage'],
+  }),
+  menu('Audit Platform', 'Melihat log audit platform.', {
+    create: [], read: ['platform.audit.view'], edit: [], delete: [],
+  }),
+  menu('Data Platform', 'Menghapus permanen log dan data platform.', {
+    create: [], read: [], edit: [], delete: ['platform.data.purge'],
+  }),
+  menu('Pengaturan Platform', 'Mengubah pengaturan platform.', {
+    create: [], read: [], edit: ['platform.settings.manage'], delete: [],
+  }),
+];
+
+export const PLATFORM_PERMISSION_MENU_CODES: readonly string[] = [...new Set(PLATFORM_PERMISSION_MENUS.flatMap((item) => item.actions.flatMap((action) => action.codes)))];
+export const UNGROUPED_PLATFORM_PERMISSION_CODES: readonly string[] = PLATFORM_PERMISSIONS.map((permission) => permission.code).filter((code) => !PLATFORM_PERMISSION_MENU_CODES.includes(code));

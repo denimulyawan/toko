@@ -9,7 +9,7 @@ import {
   isTenantPermission,
   unknownPermissions,
 } from '../src/shared/permissions';
-import { PERMISSION_MENU_CODES, TENANT_PERMISSION_MENUS } from '../src/shared/permission-menus';
+import { PERMISSION_MENU_CODES, PLATFORM_PERMISSION_MENU_CODES, PLATFORM_PERMISSION_MENUS, TENANT_PERMISSION_MENUS } from '../src/shared/permission-menus';
 
 describe('katalog izin final', () => {
   it('tidak ada kode ganda di masing-masing area', () => {
@@ -38,6 +38,11 @@ describe('katalog izin final', () => {
   it('semua izin tenant tercakup oleh menu dengan empat aksi Create, Read, Edit, Delete', () => {
     expect([...PERMISSION_MENU_CODES].sort()).toEqual([...TENANT_PERMISSION_CODES].sort());
     expect(TENANT_PERMISSION_MENUS.every((menu) => menu.actions.map((action) => action.key).join(',') === 'create,read,edit,delete')).toBe(true);
+  });
+
+  it('semua izin platform juga tercakup oleh menu dengan empat aksi Create, Read, Edit, Delete', () => {
+    expect([...PLATFORM_PERMISSION_MENU_CODES].sort()).toEqual([...PLATFORM_PERMISSION_CODES].sort());
+    expect(PLATFORM_PERMISSION_MENUS.every((menu) => menu.actions.map((action) => action.key).join(',') === 'create,read,edit,delete')).toBe(true);
   });
 });
 

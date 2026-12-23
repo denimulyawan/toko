@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PLATFORM_PERMISSIONS } from '../../shared/permissions';
+import { PLATFORM_PERMISSION_MENUS, type PermissionMenu, type PermissionMenuAction } from '../../shared/permission-menus';
 import { can } from '../types';
 import { api, errorText } from '../lib/api';
 import { ErrorBox, Field, Loading, PageTitle } from '../components';
@@ -37,8 +38,23 @@ export function PlatformProfilesPage() {
   useEffect(() => { void load(); }, []);
 
   function reset() { setForm({ name: '', permissions: [] }); setEditingId(null); }
-  function toggle(code: string) {
-    setForm((current) => ({ ...current, permissions: current.permissions.includes(code) ? current.permissions.filter((item) => item !== code) : [...current.permissions, code] }));
+  function toggleMenuAction(menu: PermissionMenu, action: PermissionMenuAction) {
+    setForm((current) => {
+      const allowed = new Set(current.permissions);
+      const checked = action.codes.length > 0 && action.codes.every((code) => allowed.has(code));
+      if (checked) {
+        for (const code of action.codes) allowed.delete(code);
+        if (action.key === 'read') {
+          for (const other of menu.actions) if (other.key !== 'read') for (const code of other.codes) allowed.delete(code);
+        }
+      } else {
+        for (const code of action.codes) allowed.add(code);
+        if (action.key !== 'read') {
+          for (const view of menu.actions.filter((item) => item.key === 'read')) for (const code of view.codes) allowed.add(code);
+        }
+      }
+      return { ...current, permissions: [...allowed] };
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -79,11 +95,24 @@ export function PlatformProfilesPage() {
           <legend>{editingId ? 'Ubah Profil Platform' : 'Tambah Profil Platform'}</legend>
           <form onSubmit={submit}>
             <Field label="Nama profil platform"><input value={form.name} onChange={(e) => setForm((current) => ({ ...current, name: e.target.value }))} required minLength={2} maxLength={80} /></Field>
-            <p className="muted">Centang izin platform. Akun non-pembuat hanya dapat memberikan izin yang ia punya sendiri.</p>
-            {PLATFORM_PERMISSIONS.map((permission) => (
-              <label key={permission.code} style={{ display: 'block' }}>
-                <input type="checkbox" checked={form.permissions.includes(permission.code)} onChange={() => toggle(permission.code)} /> {permission.group}: {permission.label}
-              </label>
+            <p className="muted">Setiap menu hanya punya empat centang: Create (buat), Read (lihat), Edit (ubah), Delete (hapus). Memilih selain Read otomatis mencentang Read. Akun non-pembuat hanya dapat memberikan izin yang ia punya sendiri.</p>
+            {PLATFORM_PERMISSION_MENUS.map((menu) => (
+              <fieldset key={menu.menu}>
+                <legend>{menu.menu}</legend>
+                <p className="muted">{menu.description}</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+                  {menu.actions.map((action) => (
+                    <label key={action.key}>
+                      <input
+                        type="checkbox"
+                        checked={action.codes.length > 0 && action.codes.every((code) => form.permissions.includes(code))}
+                        disabled={action.codes.length === 0}
+                        onChange={() => toggleMenuAction(menu, action)}
+                      /> {action.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             ))}
             <div className="form-actions">
               <button type="submit" disabled={busy}>{busy ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Tambah Profil'}</button>
