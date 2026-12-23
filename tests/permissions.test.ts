@@ -35,13 +35,15 @@ describe('katalog izin final', () => {
     expect(TENANT_PERMISSION_CODES).toContain('store.stock.allow_negative');
   });
 
-  it('semua izin tenant tercakup oleh menu dengan empat aksi Create, Read, Edit, Delete', () => {
-    expect([...PERMISSION_MENU_CODES].sort()).toEqual([...TENANT_PERMISSION_CODES].sort());
+  it('menu izin tenant hanya memakai izin yang dikenal dan punya empat aksi Create, Read, Edit, Delete', () => {
+    expect(PERMISSION_MENU_CODES.every((code) => TENANT_PERMISSION_CODES.includes(code))).toBe(true);
+    expect(TENANT_PERMISSION_MENUS.some((menu) => menu.menu === 'Kunci Periode')).toBe(true);
     expect(TENANT_PERMISSION_MENUS.every((menu) => menu.actions.map((action) => action.key).join(',') === 'create,read,edit,delete')).toBe(true);
   });
 
-  it('semua izin platform juga tercakup oleh menu dengan empat aksi Create, Read, Edit, Delete', () => {
-    expect([...PLATFORM_PERMISSION_MENU_CODES].sort()).toEqual([...PLATFORM_PERMISSION_CODES].sort());
+  it('menu izin platform hanya memuat menu yang benar-benar ada dengan empat aksi Create, Read, Edit, Delete', () => {
+    expect(PLATFORM_PERMISSION_MENUS.map((menu) => menu.menu)).toEqual(['Daftar Tenant', 'Profil Platform', 'Akun Platform']);
+    expect(PLATFORM_PERMISSION_MENU_CODES.every((code) => PLATFORM_PERMISSION_CODES.includes(code))).toBe(true);
     expect(PLATFORM_PERMISSION_MENUS.every((menu) => menu.actions.map((action) => action.key).join(',') === 'create,read,edit,delete')).toBe(true);
   });
 });

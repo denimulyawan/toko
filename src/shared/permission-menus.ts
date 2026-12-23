@@ -117,16 +117,10 @@ export const TENANT_PERMISSION_MENUS: readonly PermissionMenu[] = [
     edit: ['tenant.profiles.manage'],
     delete: ['tenant.profiles.manage'],
   }),
-  menu('Pengaturan Tenant', 'Identitas dan pengaturan tingkat tenant.', {
+  menu('Kunci Periode', 'Menutup dan membuka kembali periode pembukuan tenant.', {
     create: [],
-    read: ['tenant.settings.view'],
-    edit: ['tenant.settings.manage'],
-    delete: [],
-  }),
-  menu('Data & Laporan Tenant', 'Impor, laporan konsolidasi, audit, ekspor, dan kunci periode.', {
-    create: ['tenant.data.import'],
-    read: ['tenant.reports.consolidated.view', 'tenant.audit.view'],
-    edit: ['tenant.reports.export', 'tenant.periods.manage'],
+    read: ['tenant.periods.manage'],
+    edit: ['tenant.periods.manage'],
     delete: [],
   }),
 ];
@@ -135,28 +129,13 @@ export const PERMISSION_MENU_CODES: readonly string[] = [...new Set(TENANT_PERMI
 // Penjaga agar katalog izin dan pengelompokan menu tidak saling tertinggal.
 export const UNGROUPED_PERMISSION_CODES: readonly string[] = TENANT_PERMISSIONS.map((permission) => permission.code).filter((code) => !PERMISSION_MENU_CODES.includes(code));
 
-/** Pengelompokan izin area platform, juga hanya empat centang per menu. */
+/** Pengelompokan izin area platform: hanya menu yang benar-benar ada. */
 export const PLATFORM_PERMISSION_MENUS: readonly PermissionMenu[] = [
-  menu('Dashboard Platform', 'Ringkasan lintas tenant.', {
-    create: [], read: ['platform.dashboard.view'], edit: [], delete: [],
-  }),
-  menu('Tenant', 'Daftar, buat, ubah, dan hapus tenant.', {
+  menu('Daftar Tenant', 'Daftar tenant, detail tenant, dan tombol masuk ke data tenant dalam Mode Platform.', {
     create: ['platform.tenants.create'],
-    read: ['platform.tenants.view'],
-    edit: ['platform.tenants.manage'],
+    read: ['platform.tenants.view', 'platform.tenant_data.view'],
+    edit: ['platform.tenants.manage', 'platform.tenant_data.edit'],
     delete: ['platform.tenants.delete'],
-  }),
-  menu('Data Tenant (Mode Platform)', 'Melihat atau mengubah data operasional tenant dari area platform.', {
-    create: [],
-    read: ['platform.tenant_data.view'],
-    edit: ['platform.tenant_data.edit'],
-    delete: [],
-  }),
-  menu('Akun Platform', 'Melihat dan mengelola akun platform.', {
-    create: ['platform.accounts.manage'],
-    read: ['platform.accounts.view'],
-    edit: ['platform.accounts.manage'],
-    delete: ['platform.accounts.manage'],
   }),
   menu('Profil Platform', 'Melihat dan mengelola profil izin platform.', {
     create: ['platform.profiles.manage'],
@@ -164,16 +143,15 @@ export const PLATFORM_PERMISSION_MENUS: readonly PermissionMenu[] = [
     edit: ['platform.profiles.manage'],
     delete: ['platform.profiles.manage'],
   }),
-  menu('Audit Platform', 'Melihat log audit platform.', {
-    create: [], read: ['platform.audit.view'], edit: [], delete: [],
-  }),
-  menu('Data Platform', 'Menghapus permanen log dan data platform.', {
-    create: [], read: [], edit: [], delete: ['platform.data.purge'],
-  }),
-  menu('Pengaturan Platform', 'Mengubah pengaturan platform.', {
-    create: [], read: [], edit: ['platform.settings.manage'], delete: [],
+  menu('Akun Platform', 'Melihat dan mengelola akun platform.', {
+    create: ['platform.accounts.manage'],
+    read: ['platform.accounts.view'],
+    edit: ['platform.accounts.manage'],
+    delete: ['platform.accounts.manage'],
   }),
 ];
+// Izin untuk fitur platform yang belum punya layar belum ditampilkan di editor profil.
+export const PENDING_PLATFORM_PERMISSION_CODES: readonly string[] = PLATFORM_PERMISSIONS.map((permission) => permission.code).filter((code) => !['platform.tenants.create','platform.tenants.view','platform.tenant_data.view','platform.tenants.manage','platform.tenant_data.edit','platform.tenants.delete','platform.profiles.manage','platform.profiles.view','platform.accounts.manage','platform.accounts.view'].includes(code));
 
 export const PLATFORM_PERMISSION_MENU_CODES: readonly string[] = [...new Set(PLATFORM_PERMISSION_MENUS.flatMap((item) => item.actions.flatMap((action) => action.codes)))];
 export const UNGROUPED_PLATFORM_PERMISSION_CODES: readonly string[] = PLATFORM_PERMISSIONS.map((permission) => permission.code).filter((code) => !PLATFORM_PERMISSION_MENU_CODES.includes(code));
